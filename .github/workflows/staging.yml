@@ -18,7 +18,8 @@ concurrency:
 jobs:
   deploy:
     name: Deploy staging and test it
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    # The branches filter above matches the head branch name, so a fork's pull request from a branch named main also triggers this run; only deploy CI runs of pushes to this repository, never fork code with the Cloudflare token.
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-latest
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
