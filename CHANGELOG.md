@@ -23,6 +23,8 @@ All notable changes to sugi are listed here. The format follows [Keep a Changelo
 
 - Optional backup of permanent files to a second R2 bucket (`BACKUP` binding), with a 7-day grace period for deleted files, immediate removal of taken-down files, and the admin MCP tools `backup_status` and `restore_from_backup`.
 
+- Optional error monitoring: with the `SENTRY_DSN` secret the Worker reports server errors to Sentry, without error texts, file names, links, sources, IPs or tokens; the privacy policy then says so.
+
 ### Changed
 
 - Videos need an account or a maintainer token by default (`VIDEO_UPLOADS`), since Cloudflare's CSAM Scanning Tool checks images only.

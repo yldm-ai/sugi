@@ -29,6 +29,8 @@ export interface Brand {
   deployUrl: string | null;
   /** Permanent files are copied to a backup bucket (the BACKUP binding); the privacy policy then says so. */
   backup: boolean;
+  /** Server errors are reported to Sentry (the SENTRY_DSN secret); the privacy policy then says so. */
+  errorReports: boolean;
   /** Use the sugi.moe-branded Open Graph images (only for the sugi.moe deployment itself). */
   officialArtwork: boolean;
 }
@@ -61,6 +63,7 @@ export function brand(env: Env): Brand {
       ? `https://deploy.workers.cloudflare.com/?url=${encodeURIComponent(blank(env.SOURCE_URL)!.replace(/\/$/, ""))}`
       : null,
     backup: Boolean(env.BACKUP),
+    errorReports: Boolean(blank(env.SENTRY_DSN)),
     officialArtwork: siteName === "sugi.moe" && env.MAIN_ORIGIN === "https://sugi.moe",
   };
 }

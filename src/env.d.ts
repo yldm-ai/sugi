@@ -14,6 +14,10 @@ interface SugiSecrets {
   E2E_INBOX?: string;
   /** Where the daily ops report and alert emails go. */
   OPS_EMAIL?: string;
+  /** The Sentry project server errors are reported to (src/monitoring.ts); unset: nothing is reported. */
+  SENTRY_DSN?: string;
+  /** The environment on those reports; unset: "production". */
+  SENTRY_ENVIRONMENT?: string;
   /** Optional second R2 bucket the cron backs permanent files up to (src/backup.ts); not in the template config. */
   BACKUP?: R2Bucket;
 }

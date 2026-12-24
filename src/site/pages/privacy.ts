@@ -18,6 +18,8 @@ interface Section {
 }
 
 export const LAST_UPDATED = "2026-11-02";
+// The paragraph on error reports only shows where SENTRY_DSN is set, and only there does it date the policy.
+const ERROR_REPORTS_ADDED = "2026-12-24";
 
 // R2 location hints and jurisdictions.
 const STORAGE_REGIONS: Record<string, [string, string]> = {
@@ -80,6 +82,8 @@ export function privacySections(b: Brand, features: string[] = ["email", "github
     ...when<[string, string]>(b.emailRouting, ["邮件转发", "email forwarding"]),
     ...when<[string, string]>(b.csamScanning, ["CSAM 扫描工具", "its CSAM Scanning Tool"]),
   ];
+  // Who may process data abroad; every one of them operates in more than one country.
+  const processors = ["Cloudflare", ...when(resend, "Resend"), ...when(b.errorReports, "Sentry")];
   const list = (items: string[], sep: string, last: string) =>
     items.length > 1 ? `${items.slice(0, -1).join(sep)}${last}${items[items.length - 1]}` : items.join("");
   const operatorZh = b.operator ? `${site} 由 ${esc(b.operator)} 运营，它负责处理本政策所说的个人信息。` : `${site} 的运营者负责处理本政策所说的个人信息。`;
@@ -254,9 +258,14 @@ export function privacySections(b: Brand, features: string[] = ["email", "github
           review:
             "Decided: describe the tool using Cloudflare's own wording (developers.cloudflare.com/cache/reference/csam-scanning/): lists provided by groups such as NCMEC; block placed where possible; daily email with file paths; the docs do not say Cloudflare reports to NCMEC and put the reporting obligation on the site owner.",
         }),
+        ...when<Para>(b.errorReports, {
+          zh: "服务器出错时，会向 Sentry（Functional Software, Inc.）发送一份错误报告，用来找出并修复故障。报告里有：出错的环节、错误的类型和数据库错误码、请求的方法和路由模板（例如 /f/:id，不是实际的地址）、程序的调用栈、版本号和运行环境。报告里没有：文件和文件名、链接、IP 地址及其 HMAC 指纹、账号、邮箱、令牌、cookie、请求头、查询参数和提交的内容，也没有错误信息的原文。报告只由服务器发送，网页里没有 Sentry 的代码。",
+          en: "When the server fails, it sends an error report to Sentry (Functional Software, Inc.) so that the fault can be found and fixed. A report holds which part failed, the kind of error and the database's error code, the request's method and the route's template (such as /f/:id, not the actual address), the program's call stack, its version and environment. It does not hold files or file names, links, IP addresses or their HMAC fingerprints, accounts, email addresses, tokens, cookies, request headers, query parameters or anything submitted, nor the text of the error. Only the server sends reports; the pages contain no code of Sentry's.",
+          review: "Shown only where the SENTRY_DSN secret is set (src/monitoring.ts, which decides what a report holds).",
+        }),
         {
-          zh: `跨境传输：${resend ? "Cloudflare 和 Resend" : "Cloudflare"} 在多个国家和地区运营，你的数据可能会在你所在地以外的国家或地区（包括${countries[0]}）被处理。`,
-          en: `International transfers: ${resend ? "Cloudflare and Resend operate" : "Cloudflare operates"} in many countries, so your data may be processed outside the country you live in, including in ${countries[1]}.`,
+          zh: `跨境传输：${list(processors, "、", " 和 ")} 在多个国家和地区运营，你的数据可能会在你所在地以外的国家或地区（包括${countries[0]}）被处理。`,
+          en: `International transfers: ${list(processors, ", ", " and ")} ${processors.length > 1 ? "operate" : "operates"} in many countries, so your data may be processed outside the country you live in, including in ${countries[1]}.`,
           review: "Decided: add a cross-border transfer notice.",
         },
       ],
@@ -320,9 +329,10 @@ function paragraphs(ctx: Ctx, s: Section): string {
 export function privacyPage(ctx: Ctx): Page {
   const t = tr(ctx);
   const sections = privacySections(brand(ctx.env), ctx.flags.account).filter((s) => ctx.flags.accounts || !s.accountsOnly);
+  const updated = brand(ctx.env).errorReports && ERROR_REPORTS_ADDED > LAST_UPDATED ? ERROR_REPORTS_ADDED : LAST_UPDATED;
   const html = `<section class="stack8">
 <h1 class="h1">${t("隐私政策", "Privacy policy")}</h1>
-<p class="lead">${t(`最后更新：${LAST_UPDATED}`, `Last updated: ${LAST_UPDATED}`)}</p>
+<p class="lead">${t(`最后更新：${updated}`, `Last updated: ${updated}`)}</p>
 </section>
 <section class="faq privacy">
 ${sections.map((s) => `<div class="card policy"><h2 class="h2">${t(s.zh, s.en)}</h2>\n${paragraphs(ctx, s)}</div>`).join("\n")}
