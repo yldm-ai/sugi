@@ -21,6 +21,8 @@ upload_token="$(sed -n 's/^UPLOAD_TOKEN=//p' "$secrets")"
 admin_token="$(sed -n 's/^ADMIN_TOKEN=//p' "$secrets")"
 trusted_token="$(sed -n 's/^TRUSTED_TOKEN=//p' "$secrets")"
 burst="${SUGI_E2E_BURST:-100}"
+# How many requests of a burst are in flight at once. One at a time from a distant machine is slow enough (about 1.5 s each) that the Worker's limiter, which counts per Cloudflare location and catches up with a delay, never fires. Keep 1 where the zone WAF rule is checked: that check reads the position of the first 429.
+parallel="${SUGI_E2E_PARALLEL:-1}"
 # Set to 0 when checking an instance without the zone WAF rate limiting rule (e.g. workers.dev, which the zone rules do not cover).
 expect_waf="${SUGI_E2E_EXPECT_WAF:-$zone}"
 # The abuse address the terms page must show (ABUSE_EMAIL); set to empty for an instance without one, such as a fresh template deployment.
@@ -209,16 +211,27 @@ if [ "${SUGI_E2E_NEW_API:-1}" = 1 ]; then
 fi
 
 # Rate limits: a burst well above both the Worker limiter and the zone WAF rule must all pass with the trusted token, and must start returning 429 without it. Cleanup deletes exactly the keys that came back 201, never by source, because purge-by-source would also remove real uploads made from this machine.
+burst_one() {
+  local token="$1" tag="$2" i="$3" file="$work/burst-$2-$3" code
+  printf '\x89PNG\r\n\x1a\nsugi-e2e-%s-%s-%s-%s' "$run_id" "$tag" "$i" "$(openssl rand -hex 16)" >"$file.png"
+  code="$(c "$token" -o "$file.out" -w '%{http_code}' -H 'Accept: application/json' -T "$file.png" "$base/api/upload")" || true
+  echo "$code" >"$file.code"
+}
 burst_upload() {
-  local token="$1" tag="$2" i codes=""
+  local token="$1" tag="$2" i codes="" code file
   for i in $(seq 1 "$burst"); do
-    printf '\x89PNG\r\n\x1a\nsugi-e2e-%s-%s-%s-%s' "$run_id" "$tag" "$i" "$(openssl rand -hex 16)" >"$work/burst.png"
-    code="$(c "$token" -o "$work/burst.out" -w '%{http_code}' -H 'Accept: application/json' -T "$work/burst.png" "$base/api/upload")"
+    burst_one "$token" "$tag" "$i" &
+    if [ $((i % parallel)) -eq 0 ]; then wait; fi
+  done
+  wait
+  for i in $(seq 1 "$burst"); do
+    file="$work/burst-$tag-$i"
+    code="$(cat "$file.code")"
     codes="$codes $code"
     # Burst objects are deleted with their own delete tokens, so cleanup leaves no takedown records behind.
-    if [ "$code" = 201 ]; then sed -nE 's/.*"id":"([^"]+)".*"delete_token":"([^"]+)".*/\1 \2/p' "$work/burst.out" >>"$work/burst.keys"; fi
+    if [ "$code" = 201 ]; then sed -nE 's/.*"id":"([^"]+)".*"delete_token":"([^"]+)".*/\1 \2/p' "$file.out" >>"$work/burst.keys"; fi
     # Cloudflare's own rate limiting block page says "error code: 1015"; the Worker's 429 says "too many uploads".
-    if [ "$code" = 429 ] && [ ! -s "$work/first429-$tag" ]; then { echo "$i"; head -c 200 "$work/burst.out"; } >"$work/first429-$tag"; fi
+    if [ "$code" = 429 ] && [ ! -s "$work/first429-$tag" ]; then { echo "$i"; head -c 200 "$file.out"; } >"$work/first429-$tag"; fi
   done
   echo "$codes"
 }
@@ -235,13 +248,21 @@ if [ "$expect_waf" = 1 ]; then
 fi
 if [ -s "$work/burst.keys" ]; then
   created="$(wc -l <"$work/burst.keys" | tr -d ' ')"
-  deleted=0
-  while read -r fid ftok; do
+  delete_one() {
+    local code
     # One retry: a single dropped connection among hundreds of deletes should not leave a test object behind.
-    code="$(c "" -o /dev/null -w '%{http_code}' -X DELETE -H "Sugi-Token: $ftok" "$base/api/files/$fid")"
-    [ "$code" = 200 ] || code="$(sleep 2; c "" -o /dev/null -w '%{http_code}' -X DELETE -H "Sugi-Token: $ftok" "$base/api/files/$fid")"
-    [ "$code" = 200 ] && deleted=$((deleted + 1))
+    code="$(c "" -o /dev/null -w '%{http_code}' -X DELETE -H "Sugi-Token: $2" "$base/api/files/$1")" || true
+    [ "$code" = 200 ] || code="$(sleep 2; c "" -o /dev/null -w '%{http_code}' -X DELETE -H "Sugi-Token: $2" "$base/api/files/$1")" || true
+    if [ "$code" = 200 ]; then : >"$work/deleted-$1"; fi
+  }
+  n=0
+  while read -r fid ftok; do
+    delete_one "$fid" "$ftok" &
+    n=$((n + 1))
+    if [ $((n % parallel)) -eq 0 ]; then wait; fi
   done <"$work/burst.keys"
+  wait
+  deleted="$(find "$work" -name 'deleted-*' | wc -l | tr -d ' ')"
   check "deleted every burst object this run created" "$deleted" "$created"
 fi
 

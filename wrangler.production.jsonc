@@ -1,4 +1,4 @@
-// Production configuration of https://sugi.moe, used only by scripts/deploy-production.sh (`wrangler deploy --config wrangler.production.jsonc`). Self-hosters use wrangler.jsonc, which has no sugi.moe specifics.
+// Production configuration of https://sugi.moe, used by .github/workflows/staging.yml after the staging tests pass (code, vars and bindings) and by scripts/deploy-production.sh (also routes, crons and secrets). Self-hosters use wrangler.jsonc, which has no sugi.moe specifics.
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "sugi",
