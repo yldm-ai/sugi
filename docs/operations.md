@@ -8,8 +8,8 @@
 - Worker `sugi`，配置在 [`wrangler.production.jsonc`](../wrangler.production.jsonc)；R2 bucket `sugi`（存储区域 APAC，自定义域 `r2.sugi.moe` 作为走缓存的回源地址）；D1 数据库 `sugi`（`61f7d685-83be-4cad-9a56-b6ce9887affb`）。
 - 自定义域：`sugi.moe`（网站和接口）、`files.sugi.moe`（永久文件）、`tmp.sugi.moe`（临时文件）、`admin.sugi.moe`（管理后台），workers.dev 入口关闭。四个主机名都是 zone 路由，DNS 记录是代理的 `AAAA 100::`。
 - 生产环境开放匿名上传：Worker secrets 里没有 `UPLOAD_TOKEN`。
-- 部署只用 `npm run deploy:production`（[`scripts/deploy-production.sh`](../scripts/deploy-production.sh)）：它先拒绝含 `UPLOAD_TOKEN` 或缺少必要 secret 的 secrets 文件，打印当前版本作为回滚目标，再执行 `wrangler deploy --config wrangler.production.jsonc --secrets-file ~/.config/sugi/secrets.env`。回滚：`npx wrangler rollback <版本 id> --config wrangler.production.jsonc`。
-- 每次部署后跑 `scripts/e2e.sh https://sugi.moe`（旧链接、`bin/sugi-upload`、新接口、缓存清除、限流和 WAF），开了 `FEATURE_CLI` 时再跑 `SUGI_TOKEN=<TRUSTED_TOKEN> scripts/cli-e2e.sh https://sugi.moe`。两个脚本都只上传现场生成的合成文件，并删掉自己创建的所有对象。
+- 日常部署是自动的：合并到 main 后，CI 通过、staging 测试通过，就把同一个 commit 部署到 sugi.moe 并跑 `smoke.sh`（见下面 Staging 一节）。改了 `wrangler.production.jsonc` 里的 `routes` 或 `triggers`、或者要更新 secrets 时，还要在本机跑一次 `npm run deploy:production`（[`scripts/deploy-production.sh`](../scripts/deploy-production.sh)）：它先拒绝含 `UPLOAD_TOKEN` 或缺少必要 secret 的 secrets 文件，打印当前版本作为回滚目标，再执行 `wrangler deploy --config wrangler.production.jsonc --secrets-file ~/.config/sugi/secrets.env`。回滚：`npx wrangler rollback <版本 id> --config wrangler.production.jsonc`。
+- 改了路由、WAF 或缓存之后跑 `scripts/e2e.sh https://sugi.moe`（旧链接、`bin/sugi-upload`、新接口、缓存清除、限流和 WAF），开了 `FEATURE_CLI` 时再跑 `SUGI_TOKEN=<TRUSTED_TOKEN> scripts/cli-e2e.sh https://sugi.moe`。两个脚本都只上传现场生成的合成文件，并删掉自己创建的所有对象。
 
 ## 生产环境才有的设置
 
@@ -40,7 +40,7 @@
 - **部署**：`npm run deploy:staging`（先 `d1 migrations apply --remote`，再 deploy）。改动先上 staging、跑完测试再上生产。
 - **测试默认打 staging**：`scripts/e2e.sh`、`scripts/cli-e2e.sh`、`npm run check:layout`、`npm run check:passkey`、`npm run check:account` 不带地址时都打 staging，令牌自动从 `staging.env` 取。`check:account` 的登录邮件只能投递到生产 Worker（Email Routing），所以它从 https://sugi.moe 的 E2E 收件箱（生产的 `ADMIN_TOKEN`）读信，再去 staging 点链接，每次运行发一封 Resend 邮件。要测生产时把 `https://sugi.moe` 作为参数传进去（e2e.sh 会自动打开 WAF 和缓存回源检查）。
 - **生产只做轻量检查**：`scripts/deploy-production.sh` 部署完会自动跑 `scripts/smoke.sh https://sugi.moe`：`/healthz`、几个页面、用可信令牌传一个文件、原样取回、用删除凭证删掉、确认 404。
-- **CI 部署 staging**（`.github/workflows/staging.yml`）：main 上的 CI 通过后自动做远程迁移、部署 `sugi-staging`，再对它跑 `smoke.sh` 和 `e2e.sh`；也可以在 Actions 里手动触发（workflow_dispatch）。用的是仓库 secret `CLOUDFLARE_API_TOKEN`：Account 级、只限 yldm 账号，`Workers Scripts: Edit`、`D1: Edit`、`Workers R2 Storage: Read`（实际给的令牌还能只读列出 sugi.moe zone），没有过期时间。staging 的管理员和可信令牌存为仓库 secret `STAGING_ADMIN_TOKEN`、`STAGING_TRUSTED_TOKEN`（和 `~/.config/sugi/staging.env` 一致，轮换时两处一起改）。Worker 的 secrets 部署之间会保留，所以 CI 不需要其他 secrets。**生产仍然只从维护者本机部署**（`npm run deploy:production`）；以后要让 CI 部署生产，需要另一枚加了 sugi.moe 的 `Workers Routes: Edit` 和 `DNS: Edit` 的令牌，只给受保护的环境用。
+- **CI 部署**（`.github/workflows/staging.yml`）：main 上的 CI 通过后自动做远程迁移、部署 `sugi-staging`，再对它跑 `smoke.sh` 和 `e2e.sh`；也可以在 Actions 里手动触发（workflow_dispatch）。用的是仓库 secret `CLOUDFLARE_API_TOKEN`：Account 级、只限 yldm 账号，`Workers Scripts: Edit`、`D1: Edit`、`Workers R2 Storage: Read`（实际给的令牌还能只读列出 sugi.moe zone），没有过期时间。staging 的管理员和可信令牌存为仓库 secret `STAGING_ADMIN_TOKEN`、`STAGING_TRUSTED_TOKEN`（和 `~/.config/sugi/staging.env` 一致，轮换时两处一起改）。Worker 的 secrets 部署之间会保留，所以 CI 不需要其他 secrets。**staging 的测试通过后，同一个 workflow 接着部署生产**：`wrangler versions upload` 加 `versions deploy`，用的还是这枚令牌（只需要 `Workers Scripts: Edit`），代码、静态文件、vars 和绑定都会更新，secrets 保留；路由和 cron 不在版本里，改了要在本机跑 `npm run deploy:production`。测试没过就不部署生产。从其他分支手动触发只部署 staging。
 
 ## 备份
 

@@ -1,6 +1,6 @@
-name: Staging
+name: Deploy
 
-# After CI passes on main, deploy the staging Worker (wrangler.staging.jsonc) and run the smoke check and the end-to-end suite against it. Production stays deployed from a maintainer's machine (scripts/deploy-production.sh).
+# After CI passes on main, deploy the staging Worker (wrangler.staging.jsonc), run the smoke check and the end-to-end suite against it, and when they pass put the same commit on https://sugi.moe.
 on:
   workflow_run:
     workflows: [CI]
@@ -47,8 +47,41 @@ jobs:
           printf 'ADMIN_TOKEN=%s\nTRUSTED_TOKEN=%s\n' "$ADMIN" "$TRUSTED" > "$RUNNER_TEMP/staging.env"
       - name: Smoke check
         run: SUGI_SECRETS_FILE="$RUNNER_TEMP/staging.env" scripts/smoke.sh https://sugi-staging.evan-e2b.workers.dev
-      # The Worker's rate limiter counts per Cloudflare location and catches up with a delay, so from a runner a burst of 100 sometimes gets through untouched (first 429 seen anywhere from #46 to never); 200 makes the check reliable.
+      # The Worker's rate limiter counts per Cloudflare location and catches up with a delay, so the burst is large and sent 20 requests at a time: one by one from a runner it stays too slow to be limited.
       - name: End-to-end
         env:
-          SUGI_E2E_BURST: "200"
+          SUGI_E2E_BURST: "400"
+          SUGI_E2E_PARALLEL: "20"
         run: SUGI_SECRETS_FILE="$RUNNER_TEMP/staging.env" scripts/e2e.sh https://sugi-staging.evan-e2b.workers.dev
+
+  production:
+    name: Deploy sugi.moe
+    needs: deploy
+    # A manual run from another branch only deploys staging.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: e2b27aea5f599efdbe0a7016a2580d05
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Rollback target
+        run: npx wrangler deployments status --config wrangler.production.jsonc
+      # Uploading and activating a version carries the code, assets, vars and bindings, keeps the Worker's secrets, and needs only Workers Scripts: Edit. Routes and cron triggers are not part of a version: a change to those in wrangler.production.jsonc still takes `npm run deploy:production`. The Worker applies its own database migrations (src/migrate.ts).
+      - name: Deploy
+        env:
+          WRANGLER_OUTPUT_FILE_PATH: ${{ runner.temp }}/wrangler.ndjson
+        run: |
+          set -euo pipefail
+          npx wrangler versions upload --config wrangler.production.jsonc --message "$(git log -1 --format=%h)"
+          version="$(jq -r 'select(.type == "version-upload") | .version_id' "$WRANGLER_OUTPUT_FILE_PATH")"
+          npx wrangler versions deploy "$version@100%" --yes --config wrangler.production.jsonc
+      - name: Smoke check
+        run: scripts/smoke.sh https://sugi.moe
