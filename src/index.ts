@@ -41,6 +41,8 @@ import { reportError, routeTemplate } from "./monitoring";
 
 // Only the default handler may be exported from this module: workerd treats every named export of the main module as an entrypoint.
 
+/** The endpoints that take files: /upload, /api/upload, /api/upload/<link>, /api/uploads, /api/uploads/<n> and /api/uploads/complete. */
+const UPLOAD_PATH_RE = /^\/(?:upload|api\/uploads?(?:\/[^/]+)?)$/;
 const ADMIN_KEY_RE = /^(?:[0-9a-f]{16}\.(?:png|jpg|webp|gif)|[ft]\/[a-z0-9-]{1,64})$/;
 
 // FILES_ORIGIN and TMP_ORIGIN are normally hostnames of their own (files.sugi.moe, tmp.sugi.moe) that serve uploaded files and nothing else. An origin with a path (e.g. http://localhost:8787/_files) is served under that path on any host instead, which is how local development works: `wrangler dev` rewrites every request's host to the first route.
@@ -281,6 +283,9 @@ export default {
       if (!(err instanceof HttpError) || err.status >= 500) ctx.waitUntil(countOps(env, "5xx"));
       reportError("request failed", routeOf(request, env), err, env);
       if (err instanceof HttpError) return errorResponse(request, err);
+      // Whoever is uploading gets an answer they can act on rather than Cloudflare's bare error page. Clients retry a 503.
+      if (UPLOAD_PATH_RE.test(new URL(request.url).pathname))
+        return errorResponse(request, new HttpError(503, "the upload could not be stored right now; please try again in a moment", { "retry-after": "5" }));
       throw err;
     }
   },

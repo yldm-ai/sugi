@@ -1,6 +1,6 @@
 // Error monitoring of the Worker, off unless the operator sets the SENTRY_DSN secret: a request that fails with a server error, an MCP tool that breaks and a cron or email job that fails are reported to Sentry. Only the Worker reports; the pages load no code of Sentry's.
 //
-// A report says what the code says and nothing of the visitor's: what failed, the error's class and the database's error code, the route's template (never the path, which can hold a file's id or an upload link), and the functions and lines of the stack. The error's own text can quote a file name, a link or an address, so it never goes into a report. Sources (the HMAC of an IP), IPs, tokens, headers, cookies, query strings and bodies are not passed to this module at all.
+// A report says what the code says and nothing of the visitor's: what failed, the error's class and the database's or the bucket's error code, the route's template (never the path, which can hold a file's id or an upload link), and the functions and lines of the stack. The error's own text can quote a file name, a link or an address, so it never goes into a report. Sources (the HMAC of an IP), IPs, tokens, headers, cookies, query strings and bodies are not passed to this module at all.
 import { createStackParser, createTransport, type Event, type ExhaustiveDataCollection } from "@sentry/core";
 import { nodeStackLineParser, ServerRuntimeClient } from "@sentry/core/server";
 import { env as workerEnv, waitUntil } from "cloudflare:workers";
@@ -54,13 +54,24 @@ function isFault(err: unknown): boolean {
 
 const SQLITE_CODE = /\bSQLITE_(?:AUTH|BUSY|CONSTRAINT|CORRUPT|ERROR|FULL|INTERRUPT|IOERR|LOCKED|MISMATCH|NOMEM|TOOBIG)\b/;
 
-/** The classes of an error and its causes, with D1's error codes: words of the code, never the error's text. */
+/** What is known of an error beyond its class: D1's or R2's error code, or that a connection to one of them was lost. Fixed words and digits only, never the error's text. */
+function codeOf(message: string): string {
+  const sqlite = SQLITE_CODE.exec(message)?.[0];
+  if (sqlite) return sqlite;
+  if (message.startsWith("D1_")) return "D1";
+  // R2 ends its messages with its code, e.g. "(10001)".
+  const r2 = /\((10\d{3})\)$/.exec(message)?.[1];
+  if (r2) return `R2 ${r2}`;
+  return message === "Network connection lost." ? "connection lost" : "";
+}
+
+/** The classes of an error and its causes, with their codes. */
 function kindOf(err: unknown): string {
   const kinds: string[] = [];
   let e = err;
   while (e instanceof Error && kinds.length < 8) {
     const name = e instanceof HttpError ? `HttpError ${e.status}` : e.constructor.name;
-    const code = SQLITE_CODE.exec(e.message)?.[0] ?? (e.message.startsWith("D1_") ? "D1" : "");
+    const code = codeOf(e.message);
     kinds.push(code ? `${name} ${code}` : name);
     e = e.cause;
   }
