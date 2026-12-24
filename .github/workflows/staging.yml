@@ -50,7 +50,7 @@ jobs:
       # The Worker's rate limiter counts per Cloudflare location and catches up with a delay, so the burst is large and sent 20 requests at a time: one by one from a runner it stays too slow to be limited.
       - name: End-to-end
         env:
-          SUGI_E2E_BURST: "200"
+          SUGI_E2E_BURST: "400"
           SUGI_E2E_PARALLEL: "20"
         run: SUGI_SECRETS_FILE="$RUNNER_TEMP/staging.env" scripts/e2e.sh https://sugi-staging.evan-e2b.workers.dev
 
