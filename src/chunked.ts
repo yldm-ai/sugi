@@ -11,7 +11,7 @@ import { base64url } from "./ids";
 import { constantTimeEqual, hmacSha256Hex } from "./crypto";
 import { type Prepared, prepare, result, sanitizeName, uploadResponse, parseOptions } from "./files";
 import { peekStream, unsupportedType } from "./upload";
-import { authorizeUpload, HttpError, jsonResponse } from "./http";
+import { authorizeUpload, HttpError, isStorageFailure, jsonResponse } from "./http";
 import { checkQuota, recordUsage } from "./quota";
 import { ownFile } from "./auth/core";
 import { indexObject } from "./fileindex";
@@ -82,7 +82,9 @@ async function uploadPartStream(mpu: R2MultipartUpload, n: number, body: Readabl
   try {
     const [, part] = await Promise.all([body.pipeTo(fixed.writable), mpu.uploadPart(n, fixed.readable)]);
     return part;
-  } catch {
+  } catch (err) {
+    // A server error, so that the website and the CLI send the part again.
+    if (isStorageFailure(err)) throw err;
     throw new HttpError(400, `part ${n} did not match its declared length`);
   }
 }
@@ -171,7 +173,9 @@ export async function handleChunkComplete(request: Request, env: Env): Promise<R
   let obj: R2Object;
   try {
     obj = await mpu.complete(etags.map((etag, i) => ({ partNumber: i + 1, etag: etag as string })));
-  } catch {
+  } catch (err) {
+    // As a client error this would make the website forget an upload it can still finish.
+    if (isStorageFailure(err)) throw err;
     throw new HttpError(400, "could not complete the upload; check the part etags");
   }
   if (obj.size !== s.sz) {

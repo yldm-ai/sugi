@@ -1,13 +1,14 @@
 // Storing uploads: sniffing and streaming bodies into R2, the PUT and multipart POST handlers of /api/upload, and importing a file from a link.
 import {
-  parseMultipartRequest,
+  getMultipartBoundary,
+  parseMultipartStream,
   MultipartParseError,
   MaxFileSizeExceededError,
   MaxTotalSizeExceededError,
   MaxPartsExceededError,
 } from "@remix-run/multipart-parser";
 import { sha256Hex, toHex } from "./crypto";
-import { authorizeUpload, HttpError, type Uploader } from "./http";
+import { authorizeUpload, HttpError, InterruptedError, isStorageFailure, readChunk, type Uploader } from "./http";
 import { assertHashAllowed } from "./moderation";
 import { checkQuota, recordUsage } from "./quota";
 import { ownFile } from "./auth/core";
@@ -18,14 +19,14 @@ import { fileKey, type Prepared, prepare, result, sanitizeName, parseOptions, up
 
 const MiB = 1024 * 1024;
 
-/** Reads up to `n` bytes from the front of a stream and returns them together with a stream that still yields everything. */
+/** Reads up to `n` bytes from the front of a stream and returns them together with a stream that still yields everything. A connection lost on the way makes both fail with InterruptedError. */
 export async function peekStream(stream: ReadableStream<Uint8Array>, n: number): Promise<{ head: Uint8Array; stream: ReadableStream<Uint8Array> }> {
   const reader = stream.getReader();
   const chunks: Uint8Array[] = [];
   let total = 0;
   let done = false;
   while (total < n) {
-    const r = await reader.read();
+    const r = await readChunk(reader);
     if (r.done) {
       done = true;
       break;
@@ -47,7 +48,7 @@ export async function peekStream(stream: ReadableStream<Uint8Array>, n: number):
       if (done) controller.close();
     },
     async pull(controller) {
-      const r = await reader.read();
+      const r = await readChunk(reader);
       if (r.done) controller.close();
       else controller.enqueue(r.value);
     },
@@ -129,11 +130,17 @@ export async function storeStream(
   let stored: R2Object | null;
   try {
     stored = await env.BUCKET.put(p.key, fixed.readable, put);
-  } catch {
+  } catch (err) {
     abort.abort();
-    await piping;
+    const pipeError = await piping;
+    // R2's own trouble is not the uploader's doing. It may fail the cleanup as well, which must not hide the first error.
+    if (isStorageFailure(err)) {
+      if (fixedId === undefined) await env.BUCKET.delete(p.key).catch(() => undefined);
+      throw err;
+    }
     // A short or long body makes FixedLengthStream fail; make sure nothing partial is left behind.
     if (fixedId === undefined) await env.BUCKET.delete(p.key);
+    if (pipeError instanceof InterruptedError) throw pipeError;
     throw new HttpError(400, "upload body did not match its declared length");
   }
   if (stored === null) {
@@ -210,7 +217,11 @@ export async function readMultipartUpload(request: Request): Promise<MultipartUp
   const fields = new Map<string, string>();
   let file: MultipartUpload["file"] = null;
   try {
-    for await (const part of parseMultipartRequest(request, {
+    const boundary = getMultipartBoundary(contentType);
+    if (!boundary || !request.body) throw new HttpError(400, "malformed multipart body");
+    const { stream } = await peekStream(request.body, 1);
+    for await (const part of parseMultipartStream(stream, {
+      boundary,
       maxFileSize: SINGLE_REQUEST_MAX_BYTES,
       maxParts: 16,
       maxTotalSize: SINGLE_REQUEST_MAX_BYTES + 64 * 1024,
@@ -308,8 +319,8 @@ export async function importUrl(env: Env, uploader: Uploader, opts: UploadOption
     try {
       return await storeStream(env, uploader, opts, res.body, length);
     } catch (err) {
-      if (err instanceof HttpError) throw err;
-      throw new HttpError(502, "the download was interrupted");
+      if (err instanceof InterruptedError) throw new HttpError(502, "the download was interrupted");
+      throw err;
     }
   }
   // No declared length: buffer, but only up to a small cap.

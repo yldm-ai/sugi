@@ -1,7 +1,7 @@
 // The original content-addressed API, kept unchanged because its links are embedded in pull requests and bin/sugi-upload and other scripts post to /upload: images only, at most 20 MB, key = first 16 hex of SHA-256 + extension, served from the main origin at /<key>.
 import { deletionResponse, fetchViaCache, purgeCache } from "./cache";
 import { sha256Hex } from "./crypto";
-import { authorizeUpload, etagMatches, hasBody, HttpError, jsonResponse, RemovedError, requireAdmin, textResponse, wantsJson } from "./http";
+import { authorizeUpload, etagMatches, hasBody, HttpError, jsonResponse, readChunk, RemovedError, requireAdmin, textResponse, wantsJson } from "./http";
 import { indexObject } from "./fileindex";
 import { checkQuota, recordUsage } from "./quota";
 import { assertHashAllowed, isTombstone, takedown, takedownBySource } from "./moderation";
@@ -25,7 +25,7 @@ async function readBodyCapped(request: Request, cap: number): Promise<Uint8Array
   const chunks: Uint8Array[] = [];
   let total = 0;
   for (;;) {
-    const { done, value } = await reader.read();
+    const { done, value } = await readChunk(reader);
     if (done) break;
     total += value.byteLength;
     if (total > cap) {

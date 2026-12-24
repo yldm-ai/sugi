@@ -93,7 +93,8 @@ describe("error monitoring", () => {
 
   it("keeps an upload's file name, source and token out of the report", async () => {
     const request = put("/api/upload?name=holiday-in-kyoto.png", png(), { "x-filename": "holiday-in-kyoto.png", "cf-connecting-ip": "203.0.113.9" });
-    await expect(call(request, { ...ON, SENTRY_ENVIRONMENT: "staging", DB: brokenDb })).rejects.toThrow("UNIQUE");
+    const res = await call(request, { ...ON, SENTRY_ENVIRONMENT: "staging", DB: brokenDb });
+    expect([res.status, await res.text()]).toEqual([503, "the upload could not be stored right now; please try again in a moment\n"]);
     await settle();
     expect(sent.events.map((e) => [e.transaction, e.environment])).toEqual([["PUT /api/upload", "staging"]]);
     expectNothingPlanted();
@@ -146,6 +147,20 @@ describe("error monitoring", () => {
     reportError("request failed", "POST /auth/email", new HttpError(502, "could not send the email"), { ...env, ...ON } as Env);
     await settle();
     expect(sent.events[0].exception.values[0].value).toBe("POST /auth/email: HttpError 502");
+  });
+
+  it("tells a storage failure from a lost connection by fixed words and the error code", async () => {
+    const report = (err: unknown) => reportError("request failed", "PUT /upload", err, { ...env, ...ON } as Env);
+    report(new Error("put: We encountered an internal error with holiday-in-kyoto. Please try again. (10001)"));
+    report(new Error("Network connection lost."));
+    report(new Error("holiday-in-kyoto (203.0.113.9)"));
+    await settle();
+    expect(sent.events.map((e) => e.exception.values[0].value).sort()).toEqual([
+      "PUT /upload: Error",
+      "PUT /upload: Error R2 10001",
+      "PUT /upload: Error connection lost",
+    ]);
+    expectNothingPlanted();
   });
 
   it("reports a broken MCP tool, whose caller gets an answer all the same", async () => {

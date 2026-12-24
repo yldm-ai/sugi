@@ -19,6 +19,30 @@ export class RemovedError extends HttpError {
   }
 }
 
+/** The connection of whoever is uploading ended before the whole body arrived. Nothing is wrong with the server, so it is a client error: not counted, not reported. */
+export class InterruptedError extends HttpError {
+  constructor() {
+    super(400, "the upload was interrupted before all of it arrived; please try again");
+  }
+}
+
+/** Reads on from a body someone is sending. The runtime signals a lost connection as a plain Error ("Network connection lost."), which would pass for a fault of the server's. */
+export async function readChunk(reader: ReadableStreamDefaultReader<Uint8Array>): Promise<ReadableStreamReadResult<Uint8Array>> {
+  try {
+    return await reader.read();
+  } catch {
+    throw new InterruptedError();
+  }
+}
+
+// R2 ends its messages with its error code in parentheses. These are the ones that say R2 itself failed or is overloaded: https://developers.cloudflare.com/r2/api/error-codes/
+const R2_UNAVAILABLE = /\((?:10001|10043|10058)\)$/;
+
+/** R2 could not do its work, as opposed to refusing what it was given; trying again later can help. */
+export function isStorageFailure(err: unknown): boolean {
+  return err instanceof Error && R2_UNAVAILABLE.test(err.message);
+}
+
 const REMOVED_PAGE = `<!doctype html>
 <html lang="zh"><head><meta charset="utf-8"><meta name="robots" content="noindex"><meta name="viewport" content="width=device-width, initial-scale=1"><title>451</title></head>
 <body><p>这个内容因为被举报，已经被删除。</p><p lang="en">This content was removed after a report.</p></body></html>
