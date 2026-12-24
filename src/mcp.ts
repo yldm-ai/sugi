@@ -26,6 +26,7 @@ import { createUploadLinks } from "./links";
 import { listReports, resolveReport } from "./reports";
 import { backupStatus, restoreFromBackup } from "./backup";
 import { resolvePrincipal } from "./auth/core";
+import { reportError } from "./monitoring";
 import {
   ACCOUNT_RATE_LIMIT,
   ALBUM_MAX_FILES,
@@ -51,6 +52,7 @@ function text(value: unknown) {
 }
 
 function failure(err: unknown) {
+  reportError("MCP tool failed", "/mcp", err);
   const message = err instanceof HttpError ? `${err.status}: ${err.message}` : "internal error";
   return { content: [{ type: "text" as const, text: message }], isError: true };
 }

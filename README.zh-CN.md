@@ -91,7 +91,7 @@ npx wrangler secret put ADMIN_TOKEN
 | `ACCOUNT_FEATURES`                       | `email`                        | `FEATURE_ACCOUNTS` 为 `1` 时启用的部分，逗号分隔：`email`（邮件链接登录，需要 `MAIL_FROM` 以及 `RESEND_API_KEY` 或 `send_email` 绑定）、`github` 和 `google`（OAuth，secrets 为 `GITHUB_CLIENT_ID`/`GITHUB_CLIENT_SECRET`、`GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET`，回调地址 `https://<域名>/auth/github/callback` 或 `/auth/google/callback`）、`passkey`（通行密钥）、`sync`（我的文件跨设备同步）、`tokens`（给命令行和脚本用的个人 API 令牌）。 |
 | `DONATE_ALIPAY_QR`、`DONATE_ALIPAY_LINK` | none                           | 设置了付款方式后才会出现投喂页和导航入口：支付宝收款码的图片地址（传到你自己的实例上）和/或它背后的 qr.alipay.com 链接（手机上显示「在支付宝中打开」按钮）。页面上是收款码和几个俏皮的建议金额，不放任何成本或用量数字。`DONATE_THANKS` 是逗号分隔的致谢名单，为空时不显示。                                                                                                                                                                          |
 
-可选的 secret：`UPLOAD_TOKEN` 设置后，只有带 `Authorization: Bearer <UPLOAD_TOKEN>` 的请求才能上传（适合私用实例）；`TRUSTED_TOKEN` 能过这道闸门并且不受限流（给自己和自动化用）；`CF_PURGE_TOKEN` 见上；`RESEND_API_KEY` 用来发登录邮件；`E2E_INBOX` 是你域名上一个不易猜的地址，用 Email Routing 交给 Worker，Worker 会把发到这个地址的邮件保留一小时，让自动化测试能走完邮件登录（管理员通过 `/admin/e2e-inbox` 读取）。
+可选的 secret：`UPLOAD_TOKEN` 设置后，只有带 `Authorization: Bearer <UPLOAD_TOKEN>` 的请求才能上传（适合私用实例）；`TRUSTED_TOKEN` 能过这道闸门并且不受限流（给自己和自动化用）；`CF_PURGE_TOKEN` 见上；`RESEND_API_KEY` 用来发登录邮件；`E2E_INBOX` 是你域名上一个不易猜的地址，用 Email Routing 交给 Worker，Worker 会把发到这个地址的邮件保留一小时，让自动化测试能走完邮件登录（管理员通过 `/admin/e2e-inbox` 读取）；`SENTRY_DSN` 用来上报服务器错误（见[额度和监控](#额度和监控)）。
 
 改了 `wrangler.jsonc` 后跑 `npm run types` 再部署。bucket、数据库、限流器，以及每 10 分钟删除过期文件的 Cron Trigger 都在里面声明。临时文件一到期就返回 404；想再加一道保险，可以给 bucket 加 R2 生命周期规则：`npx wrangler r2 bucket lifecycle add <bucket> expire-tmp t/ --expire-days 4`。
 
@@ -133,6 +133,7 @@ admin -H 'content-type: application/json' -d '{"source":"<hmac>","dry_run":true}
 - 每日上传额度（按 UTC 日、单位字节，`0` 表示不限）：`QUOTA_ANON_BYTES_PER_DAY`（没登录时每个来源，默认 1 GB）、`QUOTA_ACCOUNT_BYTES_PER_DAY`（每个账号，5 GB）、`QUOTA_GLOBAL_BYTES_PER_DAY`（全站，50 GB，超过后只接受可信令牌和管理员上传）。超出个人额度返回 429，超出全站额度返回 507。
 - `GET /healthz` 在数据库和 bucket 都正常时返回 200，否则 503，可以接到在线监控上。
 - 设置 secret `OPS_EMAIL`（并配置好发信，见 `MAIL_FROM`）后，每天 UTC 零点刚过会收到日报（上传数和字节数、额度拒绝、服务器错误、下架、举报、登录邮件、存储量），以及告警邮件（每种最多 6 小时一封）：`ALERT_5XX_PER_HOUR`（一小时内的服务器错误数，默认 20）、`ALERT_DAILY_UPLOAD_BYTES`（一天的上传字节数，0 表示关闭），以及达到全站每日上限。
+- 把 secret `SENTRY_DSN` 设为一个 [Sentry](https://sentry.io) 项目的 DSN（`npx wrangler secret put SENTRY_DSN`）后，服务器错误会上报到那里：失败的请求、MCP 工具、定时任务和收信，同一种错误每个 isolate 最多 5 分钟一次。不设就什么都不发；DSN 格式不对时只记一条日志，上报保持关闭。`SENTRY_ENVIRONMENT`（变量或 secret，默认 `production`）是环境名。报告里只有错误的类型、路由模板和调用栈，没有错误信息的原文、文件名、链接、来源、IP 或令牌，网页也不加载 Sentry 的代码。设了 DSN 后隐私政策会写明 Sentry。
 
 ## 安全检查清单
 

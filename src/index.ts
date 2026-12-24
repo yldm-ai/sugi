@@ -37,6 +37,7 @@ import { handleOAuthCallback, handleOAuthStart, type Provider } from "./auth/oau
 import { handleAdmin, matchAdmin } from "./admin";
 import { sweepAdminSessions } from "./admin/auth";
 import { reindexStep } from "./fileindex";
+import { reportError, routeTemplate } from "./monitoring";
 
 // Only the default handler may be exported from this module: workerd treats every named export of the main module as an entrypoint.
 
@@ -168,6 +169,15 @@ async function routeApi(request: Request, env: Env, pathname: string): Promise<R
   throw new HttpError(404, "no such endpoint");
 }
 
+/** The request's route by its template, for error reports; no part of the real path. */
+function routeOf(request: Request, env: Env): string {
+  const url = new URL(request.url);
+  const file = matchFileOrigin(env, url);
+  if (file) return file.temporary ? "tmp host /:name" : "files host /:name";
+  const admin = matchAdmin(env, url);
+  return `${request.method} ${admin === null ? routeTemplate(url.pathname) : routeTemplate(admin, true)}`;
+}
+
 async function route(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
   const { pathname } = url;
@@ -269,18 +279,32 @@ export default {
     } catch (err) {
       // Server errors are counted per hour for the daily report and the alert emails.
       if (!(err instanceof HttpError) || err.status >= 500) ctx.waitUntil(countOps(env, "5xx"));
+      reportError("request failed", routeOf(request, env), err, env);
       if (err instanceof HttpError) return errorResponse(request, err);
       throw err;
     }
   },
   async email(message, rawEnv): Promise<void> {
     const env = rawEnv as Env;
-    await ensureSchema(env.DB);
-    await receiveEmail(message, env);
+    try {
+      await ensureSchema(env.DB);
+      await receiveEmail(message, env);
+    } catch (err) {
+      reportError("incoming email failed", "email", err, env);
+      throw err;
+    }
   },
   async scheduled(controller, env, ctx): Promise<void> {
+    const failed = (job: string) => (err: unknown) => {
+      reportError("cron failed", job, err, env);
+      throw err;
+    };
     if (controller.cron === DAILY_REPORT_CRON) {
-      ctx.waitUntil(ensureSchema(env.DB).then(() => sendDailyReport(env)));
+      ctx.waitUntil(
+        ensureSchema(env.DB)
+          .then(() => sendDailyReport(env))
+          .catch(failed("daily report")),
+      );
       return;
     }
     ctx.waitUntil(
@@ -298,8 +322,8 @@ export default {
         await reindexStep(env);
         await checkAlerts(env);
         // A failed digest stays unsent and is retried on the next run.
-        await notifyReports(env).catch(() => undefined);
-      })(),
+        await notifyReports(env).catch((err) => reportError("cron failed", "reports digest", err, env));
+      })().catch(failed("maintenance")),
     );
   },
 } satisfies ExportedHandler<Env>;

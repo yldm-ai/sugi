@@ -51,7 +51,9 @@
     "FEATURE_ACCOUNTS": "1",
     "ACCOUNT_FEATURES": "email,passkey,sync,tokens",
     "FEATURE_CLI": "1",
-    "NOINDEX": "1"
+    "NOINDEX": "1",
+    // The environment of error reports; nothing is reported without the SENTRY_DSN secret.
+    "SENTRY_ENVIRONMENT": "staging"
   },
   "d1_databases": [
     {

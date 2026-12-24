@@ -104,5 +104,5 @@
       "simple": { "limit": 60, "period": 60 }
     }
   ]
-  // Secrets (see .dev.vars.example): IP_HASH_SECRET and ADMIN_TOKEN are required. Optional: UPLOAD_TOKEN, TRUSTED_TOKEN, CF_PURGE_TOKEN, RESEND_API_KEY, GITHUB_CLIENT_ID/SECRET, GOOGLE_CLIENT_ID/SECRET.
+  // Secrets (see .dev.vars.example): IP_HASH_SECRET and ADMIN_TOKEN are required. Optional: UPLOAD_TOKEN, TRUSTED_TOKEN, CF_PURGE_TOKEN, RESEND_API_KEY, SENTRY_DSN, GITHUB_CLIENT_ID/SECRET, GOOGLE_CLIENT_ID/SECRET.
 }
