@@ -2,7 +2,7 @@ import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { BACKUP_GRACE_MS, backupStatus, restoreFromBackup, runBackup } from "../src/backup";
 import { takedown } from "../src/moderation";
-import { call, upload } from "./helpers";
+import { call, failingDb, upload } from "./helpers";
 
 // Runs the cron step until both passes have gone through the whole bucket once.
 async function fullPass(now = Date.now()) {
@@ -67,5 +67,45 @@ describe("backup", () => {
     expect(await env.BACKUP!.head(`f/${f.id}`)).not.toBeNull();
     await fullPass(now + BACKUP_GRACE_MS + 1000);
     expect(await env.BACKUP!.head(`f/${f.id}`)).toBeNull();
+  });
+
+  // SUGI-2: the clean-up pass runs this statement for every live file.
+  const RESET = "Internal error in D1 DB storage caused object to be reset.";
+  const CLEAR = "DELETE FROM backup_gone WHERE key = ?";
+
+  it("goes on when D1 fails for a moment, whether or not the failure is a documented one", async () => {
+    await upload();
+    await fullPass();
+    for (const text of [RESET, "Network connection lost.", "a text nobody has documented"]) {
+      const { db, tries } = failingDb(CLEAR, text, 1);
+      expect(await runBackup({ ...env, DB: db } as Env)).not.toBeNull();
+      expect(tries()).toBeGreaterThan(1);
+    }
+  });
+
+  // The waits between the tries are real, up to about four seconds.
+  it("gives up after three tries, and at once when trying again cannot help", async () => {
+    await upload();
+    await fullPass();
+    for (const [text, tried] of [
+      [RESET, 3],
+      ["no such table: backup_gone: SQLITE_ERROR", 1],
+      ["Exceeded maximum DB size.", 1],
+    ] as const) {
+      const { db, tries } = failingDb(CLEAR, text, Number.POSITIVE_INFINITY);
+      await expect(runBackup({ ...env, DB: db } as Env)).rejects.toThrow(text);
+      expect(tries()).toBe(tried);
+    }
+  }, 20_000);
+
+  it("starts a deleted file's grace period once when the answer to that write is lost", async () => {
+    const f = await upload();
+    await fullPass();
+    await call(new Request(`https://sugi.moe/api/files/${f.id}`, { method: "DELETE", headers: { "sugi-token": f.delete_token } }));
+    const now = Date.now();
+    const { db, tries } = failingDb("INSERT INTO backup_gone", RESET, 1, true);
+    await runBackup({ ...env, DB: db } as Env, now);
+    expect(tries()).toBeGreaterThan(1);
+    expect(await env.DB.prepare("SELECT since FROM backup_gone WHERE key = ?").bind(`f/${f.id}`).first()).toEqual({ since: now });
   });
 });

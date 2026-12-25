@@ -91,3 +91,31 @@ export function expectRateLimited(statuses: number[]): void {
   expect(statuses).toContain(429);
   expect(statuses.every((s) => s === 201 || s === 429)).toBe(true);
 }
+
+/** The error the D1 client throws when the database answers with `text`. */
+export const d1Error = (text: string) => new Error(`D1_ERROR: ${text}`, { cause: new Error(text) });
+
+/** The test database, where the statements starting with `sql` fail with `text` the first `times` they run. `stored`: the write is done all the same, and only its answer is lost. */
+export function failingDb(sql: string, text: string, times: number, stored = false): { db: D1Database; tries: () => number } {
+  let tries = 0;
+  const failing = (statement: D1PreparedStatement): D1PreparedStatement =>
+    new Proxy(statement, {
+      get(target, name) {
+        if (name === "bind") return (...values: unknown[]) => failing(target.bind(...values));
+        if (name !== "run" && name !== "first" && name !== "all") return Reflect.get(target, name, target);
+        return async () => {
+          if (++tries > times) return target[name]();
+          if (stored) await target[name]();
+          throw d1Error(text);
+        };
+      },
+    });
+  const db = new Proxy(env.DB, {
+    get(target, name) {
+      if (name === "prepare") return (query: string) => (query.startsWith(sql) ? failing(target.prepare(query)) : target.prepare(query));
+      const value = Reflect.get(target, name, target);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
+  return { db, tries: () => tries };
+}
