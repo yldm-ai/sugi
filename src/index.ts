@@ -17,6 +17,7 @@ import { handleSharexConfig } from "./site/integrations";
 import { handleMcp } from "./mcp";
 import { checkAlerts, countOps, DAILY_REPORT_CRON, handleHealthz, sendDailyReport, sweepOps } from "./ops";
 import { sweepUsage } from "./quota";
+import { retryD1 } from "./d1";
 import { runBackup } from "./backup";
 import { handleReport, notifyReports, sweepReports } from "./reports";
 import { handleInboxRead, receiveEmail, sweepInbox } from "./inbox";
@@ -312,23 +313,25 @@ export default {
       );
       return;
     }
+    // Each step is reported under its own name. Those that only run statements that can be repeated are tried again when D1 fails for a moment; runBackup does so statement by statement.
+    const step = (name: string, run: () => Promise<unknown>) => run().catch(failed(`maintenance: ${name}`));
     ctx.waitUntil(
       (async () => {
-        await sweepExpired(env);
+        await step("expired files", () => sweepExpired(env));
         // The cron may fire before the first request on a fresh deployment.
-        await ensureSchema(env.DB);
-        await eraseOldFingerprints(env);
-        await sweepInbox(env);
-        await sweepUsage(env);
-        await sweepOps(env);
-        await sweepReports(env);
-        await sweepAdminSessions(env);
-        await runBackup(env);
-        await reindexStep(env);
-        await checkAlerts(env);
+        await step("schema", () => ensureSchema(env.DB));
+        await step("fingerprints", () => retryD1(() => eraseOldFingerprints(env)));
+        await step("inbox", () => retryD1(() => sweepInbox(env)));
+        await step("usage", () => retryD1(() => sweepUsage(env)));
+        await step("counters", () => retryD1(() => sweepOps(env)));
+        await step("reports", () => retryD1(() => sweepReports(env)));
+        await step("admin sessions", () => retryD1(() => sweepAdminSessions(env)));
+        await step("backup", () => runBackup(env));
+        await step("file index", () => reindexStep(env));
+        await step("alerts", () => checkAlerts(env));
         // A failed digest stays unsent and is retried on the next run.
         await notifyReports(env).catch((err) => reportError("cron failed", "reports digest", err, env));
-      })().catch(failed("maintenance")),
+      })(),
     );
   },
 } satisfies ExportedHandler<Env>;

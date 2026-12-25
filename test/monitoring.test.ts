@@ -5,7 +5,7 @@ import { EmailQuotaError } from "../src/auth/email";
 import { HttpError } from "../src/http";
 import worker from "../src/index";
 import { REPEAT_AFTER_MS, reportError, routeTemplate, scrub } from "../src/monitoring";
-import { call, MAIN, png, put, testCtx } from "./helpers";
+import { call, d1Error, failingDb, MAIN, png, put, testCtx } from "./helpers";
 
 const DSN = "https://publickey@sentry.example.test/42";
 const ON: Partial<Env> = { SENTRY_DSN: DSN };
@@ -201,11 +201,61 @@ describe("error monitoring", () => {
     await settle();
     expect(sent.events.map((e) => [e.exception.values[0].type, e.transaction]).sort()).toEqual([
       ["cron failed", "daily report"],
-      ["cron failed", "maintenance"],
+      // Whichever step uses the database first: the schema is checked once per isolate.
+      ["cron failed", expect.stringMatching(/^maintenance: \w/)],
       ["incoming email failed", "email"],
     ]);
     expectNothingPlanted();
   });
+
+  it("names D1's documented failures in fixed words, and no other text of D1's", async () => {
+    const texts: [string, string][] = [
+      ["Network connection lost.", "connection lost"],
+      ["D1 DB reset because its code was updated.", "restarted"],
+      ["Internal error while starting up D1 DB storage caused object to be reset.", "storage start failed"],
+      ["Internal error in D1 DB storage caused object to be reset.", "storage reset"],
+      ["Replica disconnected from primary.", "replica disconnected"],
+      ["Cannot resolve D1 DB due to transient issue on remote node.", "unreachable"],
+      ["D1 DB storage operation exceeded timeout which caused object to be reset.", "timeout"],
+      ["D1 DB is overloaded. Requests queued for too long.", "overloaded"],
+      ["D1 DB's isolate exceeded its memory limit and was reset.", "memory limit"],
+      ["D1 DB exceeded its CPU time limit and was reset.", "CPU limit"],
+      ["D1 query result exceeded the maximum response size limit of 50 MB", "result too large"],
+      ["Exceeded maximum DB size.", "database full"],
+      ["Your account has exceeded D1's maximum account storage limit, please contact Cloudflare to raise your limit", "account storage full"],
+      ["Your account has exceeded D1's free tier daily row write limit. Upgrade to a paid plan or wait until tomorrow", "daily limit"],
+    ];
+    for (const [text] of texts) reportError("cron failed", "job", d1Error(text), { ...env, ...ON } as Env);
+    reportError("cron failed", "job", d1Error("holiday-in-kyoto.png of mika@example.com"), { ...env, ...ON } as Env);
+    await settle();
+    expect(sent.events.map((e) => e.exception.values[0].value).sort()).toEqual(
+      ["job: Error D1: Error", ...texts.map(([, reason]) => `job: Error D1: Error ${reason}`)].sort(),
+    );
+    expectNothingPlanted();
+  });
+
+  // The waits between the tries are real, up to about four seconds.
+  it("reports a maintenance step only when D1 keeps failing, with the step and the reason", async () => {
+    const maintain = async (times: number) => {
+      const pending: Promise<unknown>[] = [];
+      const ctx = { ...testCtx(), waitUntil: (p: Promise<unknown>) => void pending.push(p) } as unknown as ExecutionContext;
+      const { db } = failingDb("INSERT INTO ops_state", "Internal error in D1 DB storage caused object to be reset.", times);
+      await worker.scheduled(
+        { cron: "*/10 * * * *", scheduledTime: now, noRetry: () => undefined } as ScheduledController,
+        { ...env, ...ON, DB: db } as Env,
+        ctx,
+      );
+      const results = await Promise.allSettled(pending);
+      await settle();
+      return results.map((r) => r.status);
+    };
+    expect(await maintain(1)).toEqual(["fulfilled"]);
+    expect(sent.events).toEqual([]);
+    expect(await maintain(Number.POSITIVE_INFINITY)).toEqual(["rejected"]);
+    expect(sent.events.map((e) => [e.transaction, e.exception.values[0].value])).toEqual([
+      ["maintenance: backup", "maintenance: backup: Error D1: Error storage reset"],
+    ]);
+  }, 20_000);
 
   it("strips whatever else an event might hold", () => {
     const event = scrub({

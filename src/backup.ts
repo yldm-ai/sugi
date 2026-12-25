@@ -1,6 +1,7 @@
 // Backup of the bucket to a second R2 bucket (the optional BACKUP binding; off when it is absent). The cron copies permanent files a small batch at a time, so each run stays far below the Worker CPU limit, and walks the whole bucket over and over with a cursor kept in ops_state. Temporary files are not backed up: they disappear within three days anyway.
 //
 // The backup follows the live bucket with a delay in one direction only: a file deleted by its owner (or by the account deletion) keeps its backup copy for BACKUP_GRACE_MS, so a mistake that deletes many files can be undone, and then the copy goes too. A takedown removes the backup copy at once (moderation.ts calls dropFromBackup), so removed content never survives in the backup.
+import { retryD1 } from "./d1";
 import { indexObject } from "./fileindex";
 import { HttpError } from "./http";
 import { isTombstone } from "./moderation";
@@ -14,23 +15,27 @@ export const BACKUP_GRACE_MS = 7 * 86400e3;
 const isPermanent = (key: string) => key.startsWith("f/") || LEGACY_KEY_RE.test(key);
 
 async function getState(env: Env, name: string): Promise<string | undefined> {
-  const row = await env.DB.prepare("SELECT value FROM ops_state WHERE name = ?").bind(name).first<{ value: string }>();
+  const row = await retryD1(() => env.DB.prepare("SELECT value FROM ops_state WHERE name = ?").bind(name).first<{ value: string }>());
   return row ? (JSON.parse(row.value) as string) : undefined;
 }
 
 async function setState(env: Env, name: string, value: string | undefined, now: number): Promise<void> {
-  await env.DB.prepare("INSERT INTO ops_state (name, value, at) VALUES (?, ?, ?) ON CONFLICT (name) DO UPDATE SET value = excluded.value, at = excluded.at")
-    .bind(name, JSON.stringify(value ?? ""), now)
-    .run();
+  await retryD1(() =>
+    env.DB.prepare("INSERT INTO ops_state (name, value, at) VALUES (?, ?, ?) ON CONFLICT (name) DO UPDATE SET value = excluded.value, at = excluded.at")
+      .bind(name, JSON.stringify(value ?? ""), now)
+      .run(),
+  );
 }
 
 /** Takedowns: the backup copy goes at once. */
 export async function dropFromBackup(env: Env, keys: string[]): Promise<void> {
   if (!env.BACKUP || keys.length === 0) return;
   await env.BACKUP.delete(keys);
-  await env.DB.prepare(`DELETE FROM backup_gone WHERE key IN (${keys.map(() => "?").join(",")})`)
-    .bind(...keys)
-    .run();
+  await retryD1(() =>
+    env.DB.prepare(`DELETE FROM backup_gone WHERE key IN (${keys.map(() => "?").join(",")})`)
+      .bind(...keys)
+      .run(),
+  );
 }
 
 export interface BackupRun {
@@ -74,7 +79,7 @@ export async function runBackup(env: Env, now = Date.now()): Promise<BackupRun |
   for (const obj of copies.objects) {
     const live = await env.BUCKET.head(obj.key);
     if (live && !isTombstone(live)) {
-      await env.DB.prepare("DELETE FROM backup_gone WHERE key = ?").bind(obj.key).run();
+      await retryD1(() => env.DB.prepare("DELETE FROM backup_gone WHERE key = ?").bind(obj.key).run());
       continue;
     }
     if (live && isTombstone(live)) {
@@ -82,9 +87,9 @@ export async function runBackup(env: Env, now = Date.now()): Promise<BackupRun |
       run.dropped++;
       continue;
     }
-    const row = await env.DB.prepare("SELECT since FROM backup_gone WHERE key = ?").bind(obj.key).first<{ since: number }>();
+    const row = await retryD1(() => env.DB.prepare("SELECT since FROM backup_gone WHERE key = ?").bind(obj.key).first<{ since: number }>());
     if (!row) {
-      await env.DB.prepare("INSERT INTO backup_gone (key, since) VALUES (?, ?)").bind(obj.key, now).run();
+      await retryD1(() => env.DB.prepare("INSERT INTO backup_gone (key, since) VALUES (?, ?) ON CONFLICT (key) DO NOTHING").bind(obj.key, now).run());
       run.waiting++;
     } else if (now - row.since >= BACKUP_GRACE_MS) {
       await dropFromBackup(env, [obj.key]);

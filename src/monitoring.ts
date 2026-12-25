@@ -6,6 +6,7 @@ import { nodeStackLineParser, ServerRuntimeClient } from "@sentry/core/server";
 import { env as workerEnv, waitUntil } from "cloudflare:workers";
 import { version } from "../package.json";
 import { EmailQuotaError } from "./auth/email";
+import { d1Reason } from "./d1";
 import { HttpError } from "./http";
 
 /** What failed: the headline of a report. */
@@ -54,7 +55,7 @@ function isFault(err: unknown): boolean {
 
 const SQLITE_CODE = /\bSQLITE_(?:AUTH|BUSY|CONSTRAINT|CORRUPT|ERROR|FULL|INTERRUPT|IOERR|LOCKED|MISMATCH|NOMEM|TOOBIG)\b/;
 
-/** What is known of an error beyond its class: D1's or R2's error code, or that a connection to one of them was lost. Fixed words and digits only, never the error's text. */
+/** What is known of an error beyond its class: D1's or R2's error code, or which of D1's documented failures it is. Fixed words and digits only, never the error's text. */
 function codeOf(message: string): string {
   const sqlite = SQLITE_CODE.exec(message)?.[0];
   if (sqlite) return sqlite;
@@ -62,7 +63,7 @@ function codeOf(message: string): string {
   // R2 ends its messages with its code, e.g. "(10001)".
   const r2 = /\((10\d{3})\)$/.exec(message)?.[1];
   if (r2) return `R2 ${r2}`;
-  return message === "Network connection lost." ? "connection lost" : "";
+  return d1Reason(message);
 }
 
 /** The classes of an error and its causes, with their codes. */

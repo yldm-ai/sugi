@@ -35,6 +35,7 @@ All notable changes to sugi are listed here. The format follows [Keep a Changelo
 - An upload whose connection is lost half way is answered as a client error (400) and no longer counted or reported as a server error.
 - When R2 or the database fails during an upload, the answer is a 503 with Retry-After and a plain message. R2's own failures used to come back as a 400 on `/api/upload` and chunked uploads, so clients did not try again, and the error went unreported.
 - Error reports name R2's error code and lost connections, so different failures of one route are separate issues.
+- A database failure that lasts a moment no longer ends the cron's maintenance run: the clean-up and backup statements are tried up to three times. A failure that lasts is reported with the step that failed and which of D1's documented failures it was.
 
 ## [1.0.0] - 2026-11-02
 
