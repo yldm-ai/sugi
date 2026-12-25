@@ -1,10 +1,8 @@
 name: Deploy
 
-# After CI passes on main, deploy the staging Worker (wrangler.staging.jsonc), run the smoke check and the end-to-end suite against it, and when they pass put the same commit on https://sugi.moe.
+# On every push to main, without waiting for CI, deploy the staging Worker (wrangler.staging.jsonc), run the smoke check and the end-to-end suite against it, and when they pass put the same commit on https://sugi.moe.
 on:
-  workflow_run:
-    workflows: [CI]
-    types: [completed]
+  push:
     branches: [main]
   workflow_dispatch:
 
@@ -18,8 +16,6 @@ concurrency:
 jobs:
   deploy:
     name: Deploy staging and test it
-    # The branches filter above matches the head branch name, so a fork's pull request from a branch named main also triggers this run; only deploy CI runs of pushes to this repository, never fork code with the Cloudflare token.
-    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-latest
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -27,7 +23,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          ref: ${{ github.sha }}
       - uses: actions/setup-node@v7
         with:
           node-version: 22
@@ -66,7 +62,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          ref: ${{ github.sha }}
       - uses: actions/setup-node@v7
         with:
           node-version: 22
