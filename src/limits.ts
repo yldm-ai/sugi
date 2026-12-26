@@ -13,7 +13,7 @@ export const SINGLE_REQUEST_MAX_BYTES = 90 * MiB;
 export const MIN_PART_BYTES = 5 * MiB;
 export const MAX_PART_BYTES = SINGLE_REQUEST_MAX_BYTES;
 
-/** URL import: the remote server must declare a Content-Length up to MAX_FILE_BYTES; without one we buffer at most this much. */
+/** URL import: the remote server must declare a Content-Length up to MAX_FILE_BYTES; without one we buffer at most this much. Files declared to be no larger than this are buffered too. */
 export const IMPORT_UNKNOWN_LENGTH_MAX_BYTES = 20 * MiB;
 export const IMPORT_TIMEOUT_MS = 30_000;
 export const IMPORT_MAX_REDIRECTS = 3;

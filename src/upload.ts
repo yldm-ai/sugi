@@ -8,7 +8,7 @@ import {
   MaxPartsExceededError,
 } from "@remix-run/multipart-parser";
 import { sha256Hex, toHex } from "./crypto";
-import { authorizeUpload, HttpError, InterruptedError, isStorageFailure, readChunk, type Uploader } from "./http";
+import { authorizeUpload, HttpError, InterruptedError, isStorageFailure, readChunk, retryR2, type Uploader } from "./http";
 import { assertHashAllowed } from "./moderation";
 import { checkQuota, recordUsage } from "./quota";
 import { ownFile } from "./auth/core";
@@ -70,7 +70,7 @@ function linkUsed(): HttpError {
 // A reserved id (upload links) must not exist in either namespace yet, and the write itself is conditional so the link can be used only once even under concurrent requests.
 async function reservedPutOptions(env: Env, p: Prepared, fixedId: string | undefined): Promise<R2PutOptions> {
   if (fixedId === undefined) return p.r2;
-  const [a, b] = await Promise.all([env.BUCKET.head(fileKey(fixedId, false)), env.BUCKET.head(fileKey(fixedId, true))]);
+  const [a, b] = await retryR2(() => Promise.all([env.BUCKET.head(fileKey(fixedId, false)), env.BUCKET.head(fileKey(fixedId, true))]));
   if (a || b) throw linkUsed();
   return { ...p.r2, onlyIf: { etagDoesNotMatch: "*" } };
 }
@@ -165,6 +165,23 @@ export async function storeStream(
   return result(env, p, length, opts.name);
 }
 
+// Stores bytes held in memory, trying again when R2 fails for a moment: every try writes the same bytes and metadata under the same key. Null when a reserved id is taken.
+async function putBytes(env: Env, p: Prepared, bytes: Uint8Array, put: R2PutOptions, fixedId: string | undefined): Promise<R2Object | null> {
+  try {
+    return await retryR2(async () => {
+      const stored = await env.BUCKET.put(p.key, bytes, put);
+      if (stored) return stored;
+      // The id may be taken by an earlier try that was stored although it failed; the hash of the delete token tells this upload from another.
+      const found = await env.BUCKET.head(p.key);
+      return found?.customMetadata?.del === p.r2.customMetadata?.del ? found : null;
+    });
+  } catch (err) {
+    // Nor may such a try leave a file behind that nobody was told about. A reserved id may hold someone else's upload.
+    if (fixedId === undefined) await env.BUCKET.delete(p.key).catch(() => undefined);
+    throw err;
+  }
+}
+
 export async function storeBytes(env: Env, uploader: Uploader, opts: UploadOptions, bytes: Uint8Array, fixedId?: string): Promise<UploadResult> {
   if (bytes.byteLength === 0) throw new HttpError(400, "empty upload");
   await checkQuota(env, uploader, bytes.byteLength);
@@ -173,7 +190,7 @@ export async function storeBytes(env: Env, uploader: Uploader, opts: UploadOptio
   const sha256 = bytes.byteLength <= HASH_MAX_BYTES ? await sha256Hex(bytes) : null;
   if (sha256) await assertHashAllowed(env, sha256);
   const p = await prepare(env, uploader, opts, type, fixedId);
-  const stored = await env.BUCKET.put(p.key, bytes, await reservedPutOptions(env, p, fixedId));
+  const stored = await putBytes(env, p, bytes, await reservedPutOptions(env, p, fixedId), fixedId);
   if (stored === null) throw linkUsed();
   await ownFile(env, uploader.userId, p.key);
   await indexObject(env, p.key, stored, sha256);
@@ -310,8 +327,8 @@ export async function importUrl(env: Env, uploader: Uploader, opts: UploadOption
   if (!opts.name) opts.name = sanitizeName(decodeURIComponent(target.pathname.split("/").pop() ?? "")) ?? null;
 
   const declared = res.headers.get("content-length");
-  if (declared !== null && /^\d+$/.test(declared)) {
-    const length = Number(declared);
+  const length = declared !== null && /^\d+$/.test(declared) ? Number(declared) : null;
+  if (length !== null && length > IMPORT_UNKNOWN_LENGTH_MAX_BYTES) {
     if (length > MAX_FILE_BYTES) {
       await res.body.cancel();
       throw new HttpError(413, `that file is larger than ${MAX_FILE_BYTES / MiB} MB`);
@@ -323,7 +340,7 @@ export async function importUrl(env: Env, uploader: Uploader, opts: UploadOption
       throw err;
     }
   }
-  // No declared length: buffer, but only up to a small cap.
+  // Small, or no declared length: buffer, but only up to a small cap. Bytes in memory can be written again when R2 fails for a moment; a stream cannot.
   const reader = res.body.getReader();
   const chunks: Uint8Array[] = [];
   let total = 0;

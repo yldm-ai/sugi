@@ -1,7 +1,7 @@
 // Files of the current API: ids, R2 keys (f/<id> permanent, t/<id> temporary), metadata, public links, lookup, deletion and the expiry sweep. Storing lives in upload.ts and serving in serve.ts.
 import { deletionResponse, purgeCache } from "./cache";
 import { constantTimeEqual, sha256Hex } from "./crypto";
-import { assertMayUpload, HttpError, isAdmin, jsonResponse, textResponse, type Uploader, wantsJson } from "./http";
+import { assertMayUpload, HttpError, isAdmin, jsonResponse, retryR2, textResponse, type Uploader, wantsJson } from "./http";
 import { unindex } from "./fileindex";
 import { assertFileNotRemoved, isTombstone, takedown } from "./moderation";
 import { cuteId, deleteToken, isFileId, randomId } from "./ids";
@@ -101,7 +101,7 @@ async function allocateId(env: Env, style: UploadOptions["style"]): Promise<stri
   for (let attempt = 0; attempt < 8; attempt++) {
     // Cute ids live in a small space; after a few collisions fall back to a random id rather than spin.
     const id = style === "cute" && attempt < 5 ? cuteId() : randomId();
-    const [a, b] = await Promise.all([env.BUCKET.head(fileKey(id, false)), env.BUCKET.head(fileKey(id, true))]);
+    const [a, b] = await retryR2(() => Promise.all([env.BUCKET.head(fileKey(id, false)), env.BUCKET.head(fileKey(id, true))]));
     if (!a && !b) return id;
   }
   throw new HttpError(503, "could not allocate an id, try again");

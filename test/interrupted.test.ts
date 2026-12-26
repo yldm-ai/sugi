@@ -1,6 +1,7 @@
 // Uploads that fail half way: whose fault it was decides the answer, whether clients try again, and whether an error report is sent.
 import { env } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createUploadLinks } from "../src/links";
 import { REPEAT_AFTER_MS } from "../src/monitoring";
 import { call, freshIp, MAIN, png, put, TRUSTED } from "./helpers";
 
@@ -81,8 +82,8 @@ describe("an upload that R2 fails to store", () => {
     resumeMultipartUpload: () => upload,
   } as unknown as R2Bucket;
 
-  async function expectReported(request: Request, route: string) {
-    const res = await call(request, { ...ON, BUCKET });
+  async function expectReported(request: Request, route: string, bucket = BUCKET) {
+    const res = await call(request, { ...ON, BUCKET: bucket });
     expect([res.status, res.headers.get("retry-after"), await res.json()]).toEqual([
       503,
       "5",
@@ -92,6 +93,98 @@ describe("an upload that R2 fails to store", () => {
     expect(reports).toEqual([`${route}: Error R2 10001`]);
   }
   const json = { accept: "application/json" };
+  const internal = "put: We encountered an internal error. Please try again. (10001)";
+
+  /** The test bucket, whose `op` fails with `text` the first `times` it is called. `stored`: a write is done all the same, and only its answer is lost. */
+  function failingBucket(op: "put" | "head", text: string, times: number, stored = false) {
+    const keys: string[] = [];
+    const bucket = new Proxy(env.BUCKET, {
+      get(target, name) {
+        const value = Reflect.get(target, name, target);
+        if (typeof value !== "function") return value;
+        if (name !== op) return value.bind(target);
+        return async (key: string, ...rest: unknown[]) => {
+          keys.push(key);
+          if (keys.length > times) return value.call(target, key, ...rest);
+          if (stored) await value.call(target, key, ...rest);
+          throw new Error(text);
+        };
+      },
+    });
+    return { bucket, keys };
+  }
+
+  /** POST /api/upload, or an upload link, with one file or a link to import. */
+  function post(field: Blob | string, path = "/api/upload"): Request {
+    const body = new FormData();
+    if (typeof field === "string") body.append("url", field);
+    else body.append("file", field, "a.png");
+    return new Request(`${MAIN}${path}`, { method: "POST", body, headers: { "cf-connecting-ip": freshIp(), ...TRUSTED, ...json } });
+  }
+
+  async function expectStored(res: Response, bytes: Uint8Array) {
+    expect(res.status).toBe(201);
+    const { id, delete_token } = await res.json<{ id: string; delete_token: string }>();
+    expect(new Uint8Array(await (await env.BUCKET.get(`f/${id}`))!.arrayBuffer())).toEqual(bytes);
+    expect(await env.DB.prepare("SELECT size FROM file_index WHERE key = ?").bind(`f/${id}`).first()).toEqual({ size: bytes.byteLength });
+    await settle();
+    expect(reports).toEqual([]);
+    const gone = await call(new Request(`${MAIN}/api/files/${id}`, { method: "DELETE", headers: { "sugi-token": delete_token } }));
+    expect(gone.status).toBe(200);
+  }
+
+  // The waits between the tries are real, up to about four and a half seconds.
+  it.each([
+    ["put", internal],
+    ["put", "put: Service is temporarily unavailable. (10043)"],
+    ["head", "head: We encountered an internal error. Please try again. (10001)"],
+  ] as const)("is stored by a later try when R2 fails for a moment, and not reported: %s, %s", async (op, text) => {
+    const { bucket, keys } = failingBucket(op, text, 1);
+    const bytes = png(3000);
+    await expectStored(await call(post(new Blob([bytes])), { ...ON, BUCKET: bucket }), bytes);
+    expect(keys.length).toBeGreaterThan(1);
+    if (op === "put") expect(new Set(keys).size).toBe(1);
+  });
+
+  it("is stored by a later try when it is imported from a link", async () => {
+    const bytes = png(3000);
+    const { bucket, keys } = failingBucket("put", internal, 1);
+    const report = vi.mocked(globalThis.fetch).getMockImplementation()!;
+    vi.mocked(globalThis.fetch).mockImplementation(async (input, init) =>
+      String(input) === "https://example.com/a.png" ? new Response(bytes, { headers: { "content-length": "3000" } }) : report(input, init),
+    );
+    await expectStored(await call(post("https://example.com/a.png"), { ...ON, BUCKET: bucket }), bytes);
+    expect(keys).toHaveLength(2);
+  });
+
+  it("is reported once when R2 keeps failing, and leaves no file behind: POST /api/upload", async () => {
+    const before = (await env.BUCKET.list()).objects.length;
+    const { bucket, keys } = failingBucket("put", internal, Number.POSITIVE_INFINITY, true);
+    await expectReported(post(new Blob([png()])), "POST /api/upload", bucket);
+    expect(keys).toHaveLength(3);
+    expect((await env.BUCKET.list()).objects).toHaveLength(before);
+  }, 20_000);
+
+  it("is not tried again when R2 refuses it", async () => {
+    const { bucket, keys } = failingBucket("put", "put: Your metadata headers exceed the maximum allowed metadata size. (10012)", Number.POSITIVE_INFINITY);
+    expect((await call(post(new Blob([png()])), { ...ON, BUCKET: bucket })).status).toBe(503);
+    expect(keys).toHaveLength(1);
+    await settle();
+    expect(reports).toEqual(["POST /api/upload: Error R2 10012"]);
+  });
+
+  it("does not use up an upload link when the failed try was stored all the same", async () => {
+    const uploader = { source: "s", trusted: true };
+    const made = await createUploadLinks({ ...env, MAIN_ORIGIN: MAIN } as Env, uploader, { expire: null, style: "random", name: null }, 1);
+    const path = new URL(made.links[0].upload_url).pathname;
+    const { bucket, keys } = failingBucket("put", internal, 1, true);
+    const bytes = png(3000);
+    const res = await call(post(new Blob([bytes]), path), { ...ON, BUCKET: bucket });
+    expect(keys).toHaveLength(2);
+    // Someone else's upload under the same link is still refused.
+    expect((await call(post(new Blob([png()]), path), ON)).status).toBe(409);
+    await expectStored(res, bytes);
+  });
 
   it("is a server error that clients retry, and reported with R2's code: PUT /upload", () => expectReported(put("/upload", png(), json), "PUT /upload"));
   it("PUT /api/upload", () => expectReported(put("/api/upload", png(), json), "PUT /api/upload"));

@@ -43,6 +43,22 @@ export function isStorageFailure(err: unknown): boolean {
   return err instanceof Error && R2_UNAVAILABLE.test(err.message);
 }
 
+/** The waits before the second and the third try; up to half as long again is added at random. R2 takes one write a second for a key, so none is shorter than that. */
+const R2_WAITS_MS = [1000, 2000];
+
+/** Runs work on the bucket and repeats it when R2 itself fails for a moment, which the binding leaves to its caller; the last error is thrown. A failed write may have been stored all the same, so only for work that can be repeated: not for a body that is streamed. */
+export async function retryR2<T>(work: () => Promise<T>): Promise<T> {
+  for (const wait of R2_WAITS_MS) {
+    try {
+      return await work();
+    } catch (err) {
+      if (!isStorageFailure(err)) throw err;
+      await new Promise((resolve) => setTimeout(resolve, wait * (1 + Math.random() / 2)));
+    }
+  }
+  return work();
+}
+
 const REMOVED_PAGE = `<!doctype html>
 <html lang="zh"><head><meta charset="utf-8"><meta name="robots" content="noindex"><meta name="viewport" content="width=device-width, initial-scale=1"><title>451</title></head>
 <body><p>这个内容因为被举报，已经被删除。</p><p lang="en">This content was removed after a report.</p></body></html>
