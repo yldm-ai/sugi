@@ -119,3 +119,22 @@ export function failingDb(sql: string, text: string, times: number, stored = fal
   });
   return { db, tries: () => tries };
 }
+
+/** The test bucket, whose `op` fails with `text` the first `times` it is called. `stored`: a write is done all the same, and only its answer is lost. */
+export function failingBucket(op: "put" | "head" | "get", text: string, times: number, stored = false) {
+  const keys: string[] = [];
+  const bucket = new Proxy(env.BUCKET, {
+    get(target, name) {
+      const value = Reflect.get(target, name, target);
+      if (typeof value !== "function") return value;
+      if (name !== op) return value.bind(target);
+      return async (key: string, ...rest: unknown[]) => {
+        keys.push(key);
+        if (keys.length > times) return value.call(target, key, ...rest);
+        if (stored) await value.call(target, key, ...rest);
+        throw new Error(text);
+      };
+    },
+  });
+  return { bucket, keys };
+}
