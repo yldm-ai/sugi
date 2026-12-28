@@ -3,7 +3,7 @@ import { env } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createUploadLinks } from "../src/links";
 import { REPEAT_AFTER_MS } from "../src/monitoring";
-import { call, freshIp, MAIN, png, put, TRUSTED } from "./helpers";
+import { call, failingBucket, freshIp, MAIN, png, put, TRUSTED } from "./helpers";
 
 const MiB = 1024 * 1024;
 const ON: Partial<Env> = { SENTRY_DSN: "https://publickey@sentry.example.test/42", FEATURE_CLI: "1" };
@@ -94,25 +94,6 @@ describe("an upload that R2 fails to store", () => {
   }
   const json = { accept: "application/json" };
   const internal = "put: We encountered an internal error. Please try again. (10001)";
-
-  /** The test bucket, whose `op` fails with `text` the first `times` it is called. `stored`: a write is done all the same, and only its answer is lost. */
-  function failingBucket(op: "put" | "head", text: string, times: number, stored = false) {
-    const keys: string[] = [];
-    const bucket = new Proxy(env.BUCKET, {
-      get(target, name) {
-        const value = Reflect.get(target, name, target);
-        if (typeof value !== "function") return value;
-        if (name !== op) return value.bind(target);
-        return async (key: string, ...rest: unknown[]) => {
-          keys.push(key);
-          if (keys.length > times) return value.call(target, key, ...rest);
-          if (stored) await value.call(target, key, ...rest);
-          throw new Error(text);
-        };
-      },
-    });
-    return { bucket, keys };
-  }
 
   /** POST /api/upload, or an upload link, with one file or a link to import. */
   function post(field: Blob | string, path = "/api/upload"): Request {

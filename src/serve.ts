@@ -1,7 +1,7 @@
 // Serving uploaded files from the files and tmp origins: tombstones, expiry, ETags, ranges, and fetching through the zone cache when CACHE_ORIGIN is set.
 import { fetchViaCache } from "./cache";
 import { countOps } from "./ops";
-import { etagMatches, hasBody, HttpError, RemovedError } from "./http";
+import { etagMatches, hasBody, HttpError, RemovedError, retryR2 } from "./http";
 import { isTombstone } from "./moderation";
 import { isFileId } from "./ids";
 import { MEDIA_BY_EXT } from "./sniff";
@@ -37,7 +37,8 @@ export async function handleFileServe(request: Request, env: Env, temporary: boo
   const ext = name.slice(dot + 1);
   if (dot <= 0 || !isFileId(id) || !MEDIA_BY_EXT[ext]) throw new HttpError(404, "not found");
   const key = fileKey(id, temporary);
-  const obj = await env.BUCKET.head(key);
+  // Nothing has been sent to the visitor before the bucket answers, so both reads of it can be repeated.
+  const obj = await retryR2(() => env.BUCKET.head(key));
   if (isTombstone(obj)) throw new RemovedError();
   const file = obj && describe(key, obj);
   const now = Date.now();
@@ -94,7 +95,7 @@ export async function handleFileServe(request: Request, env: Env, temporary: boo
     await countOps(env, "cache_fallback");
   }
 
-  const body = await env.BUCKET.get(key, range ? { range } : undefined);
+  const body = await retryR2(() => env.BUCKET.get(key, range ? { range } : undefined));
   if (!body || !hasBody(body)) throw new HttpError(404, "not found");
   if (range) {
     headers.set("content-range", `bytes ${range.offset}-${range.offset + range.length - 1}/${obj.size}`);

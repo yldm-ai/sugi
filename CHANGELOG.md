@@ -38,6 +38,7 @@ All notable changes to sugi are listed here. The format follows [Keep a Changelo
 - A database failure that lasts a moment no longer ends the cron's maintenance run: the clean-up and backup statements are tried up to three times. A failure that lasts is reported with the step that failed and which of D1's documented failures it was.
 
 - An upload no longer fails, and is no longer reported, because R2 had an internal error for a moment: files held in memory (`POST /api/upload`, link imports up to 20 MB, the MCP tools) are written up to three times, and so is the look-up of a free id. A failure that lasts is still answered with a 503 and reported.
+- A file on the files and tmp hosts opens although R2 had an internal error for a moment: the reads from the bucket are tried up to three times. A failure that lasts is still reported.
 
 ## [1.0.0] - 2026-11-02
 
