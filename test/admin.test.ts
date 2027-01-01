@@ -211,7 +211,7 @@ describe("admin dashboard", () => {
     const uploads = [];
     for (let i = 0; i < 2; i++) {
       const res = await call(
-        new Request(`${MAIN}/api/upload`, {
+        new Request(`${MAIN}/api/upload?expire=perm`, {
           method: "PUT",
           body: new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...crypto.getRandomValues(new Uint8Array(32))]),
           headers: { "cf-connecting-ip": ip, accept: "application/json" },
@@ -314,7 +314,7 @@ describe("admin dashboard", () => {
 
   it("lists files from the index with filters, and takes down a selection", async () => {
     const cookie = await signIn();
-    const a = await upload(png(), "?name=holiday-beach.png");
+    const a = await upload(png(), "?name=holiday-beach.png&expire=perm");
     const b = await upload(png(), "?name=holiday-hill.png&expire=1h");
     const c = await upload(png(), "?name=other.png");
     const all = await (await get("/files", cookie)).text();
@@ -443,7 +443,7 @@ describe("admin dashboard", () => {
   it("searches everything, and opens a file directly from its link", async () => {
     const accounts = { ...DEDICATED, FEATURE_ACCOUNTS: "1", ACCOUNT_FEATURES: "email,tokens" };
     const cookie = await signIn(TOKEN, accounts);
-    const f = await upload(png(), "?name=sunflower-field.png");
+    const f = await upload(png(), "?name=sunflower-field.png&expire=perm");
     const direct = await get(`/search?q=${encodeURIComponent(f.url)}`, cookie, accounts);
     expect(direct.status).toBe(303);
     expect(direct.headers.get("location")).toBe(`/inspect?q=${encodeURIComponent(f.url)}`);

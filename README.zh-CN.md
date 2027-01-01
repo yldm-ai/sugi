@@ -93,7 +93,7 @@ npx wrangler secret put ADMIN_TOKEN
 
 可选的 secret：`UPLOAD_TOKEN` 设置后，只有带 `Authorization: Bearer <UPLOAD_TOKEN>` 的请求才能上传（适合私用实例）；`TRUSTED_TOKEN` 能过这道闸门并且不受限流（给自己和自动化用）；`CF_PURGE_TOKEN` 见上；`RESEND_API_KEY` 用来发登录邮件；`E2E_INBOX` 是你域名上一个不易猜的地址，用 Email Routing 交给 Worker，Worker 会把发到这个地址的邮件保留一小时，让自动化测试能走完邮件登录（管理员通过 `/admin/e2e-inbox` 读取）；`SENTRY_DSN` 用来上报服务器错误（见[额度和监控](#额度和监控)）。
 
-改了 `wrangler.jsonc` 后跑 `npm run types` 再部署。bucket、数据库、限流器，以及每 10 分钟删除过期文件并把存储控制在5GB以内的 Cron Trigger 都在里面声明。临时文件一到期就返回 404；想再加一道保险，可以给 bucket 加 R2 生命周期规则：`npx wrangler r2 bucket lifecycle add <bucket> expire-tmp t/ --expire-days 4`。
+改了 `wrangler.jsonc` 后跑 `npm run types` 再部署。bucket、数据库、限流器，以及每 10 分钟删除过期文件并把存储控制在5GB以内的 Cron Trigger 都在里面声明。临时文件一到期就返回 404；想再加一道保险，可以给 bucket 加 R2 生命周期规则：`npx wrangler r2 bucket lifecycle add <bucket> expire-tmp t/ --expire-days 31`。
 
 ### 限流
 

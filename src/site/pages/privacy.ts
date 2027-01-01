@@ -17,7 +17,7 @@ interface Section {
   accountsOnly?: boolean;
 }
 
-export const LAST_UPDATED = "2026-11-02";
+export const LAST_UPDATED = "2027-01-01";
 // The paragraph on error reports only shows where SENTRY_DSN is set, and only there does it date the policy.
 const ERROR_REPORTS_ADDED = "2026-12-24";
 
@@ -209,8 +209,8 @@ export function privacySections(b: Brand, features: string[] = ["email", "github
       en: "How long we keep things",
       paras: [
         {
-          zh: "选「永久」的文件会一直保存，直到你用删除凭证删掉，或者因为违反使用条款被删除。选 1 小时、12 小时或 3 天的文件，到期后链接立即失效，文件会在大约十分钟内被删除，最晚不超过到期后 4 天。文件删除时，我们会同时清除 Cloudflare 缓存里的副本；别处（例如其他网站、浏览器）已经缓存的副本不受我们控制。",
-          en: "Files kept “forever” stay until you delete them with their delete token or they are removed for breaking the terms. Files kept for 1 hour, 12 hours or 3 days stop working the moment they expire and are deleted within about ten minutes, and in any case within 4 days. When a file is deleted we also purge its copies from Cloudflare's cache; copies cached elsewhere (other websites, browsers) are out of our control.",
+          zh: "新上传默认保存 30 天，也可以选 1 小时、12 小时、3 天或「永久」。有期限的文件到期后链接立即失效，文件会在大约十分钟内被删除，最晚不超过上传后 31 天。选「永久」的文件没有到期时间，会保存到你用删除凭证删掉，或者因为违反使用条款被删除为止。全站存储超过 5 GB 时，会从最早上传的文件开始删除，包括没到期的和「永久」的文件。文件删除时，我们会同时清除 Cloudflare 缓存里的副本；别处（例如其他网站、浏览器）已经缓存的副本不受我们控制。",
+          en: "New uploads are kept for 30 days unless you choose 1 hour, 12 hours, 3 days or “forever”. Files with a time limit stop working the moment they expire and are deleted within about ten minutes, and in any case within 31 days of the upload. Files kept “forever” have no expiry: they stay until you delete them with their delete token or they are removed for breaking the terms. When the whole site stores more than 5 GB, the files uploaded first are deleted, including files that have not expired and files kept “forever”. When a file is deleted we also purge its copies from Cloudflare's cache; copies cached elsewhere (other websites, browsers) are out of our control.",
         },
         {
           zh: "打包链接保存到你删除它为止；里面的文件被删除后，打包链接里就不再显示它们。",

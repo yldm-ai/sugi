@@ -100,6 +100,7 @@ describe("an upload that R2 fails to store", () => {
     const body = new FormData();
     if (typeof field === "string") body.append("url", field);
     else body.append("file", field, "a.png");
+    body.append("expire", "perm");
     return new Request(`${MAIN}${path}`, { method: "POST", body, headers: { "cf-connecting-ip": freshIp(), ...TRUSTED, ...json } });
   }
 

@@ -27,11 +27,13 @@ All notable changes to sugi are listed here. The format follows [Keep a Changelo
 
 ### Changed
 
+- Uploads are kept for 30 days unless the request says otherwise (`expire=perm` keeps a file without an expiry), and the cron deletes the oldest files, permanent ones included, while the bucket holds more than 5 GB. Instances with the optional R2 lifecycle rule on `t/` must raise it from 4 to 31 days.
 - Videos need an account or a maintainer token by default (`VIDEO_UPLOADS`), since Cloudflare's CSAM Scanning Tool checks images only.
 - Upload links from the MCP tool `create_upload` carry who asked for them, so quotas, ownership and the video rule apply to that account.
 
 ### Fixed
 
+- The 5 GB clean-up keeps the markers of taken-down files, so their links go on answering 451 and their ids are not used again.
 - An upload whose connection is lost half way is answered as a client error (400) and no longer counted or reported as a server error.
 - When R2 or the database fails during an upload, the answer is a 503 with Retry-After and a plain message. R2's own failures used to come back as a 400 on `/api/upload` and chunked uploads, so clients did not try again, and the error went unreported.
 - Error reports name R2's error code and lost connections, so different failures of one route are separate issues.

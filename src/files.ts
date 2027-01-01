@@ -269,7 +269,7 @@ interface StorageCandidate {
   uploaded: number;
 }
 
-/** Cron: when the bucket reaches the storage ceiling, remove the oldest objects first. */
+/** Cron: when the bucket is over the storage ceiling, remove the oldest files first. Tombstone markers stay: they are empty, and without them a taken-down link no longer answers 451 and its id can be used again. */
 export async function sweepStorageLimit(
   env: Env,
   limit = STORAGE_LIMIT_BYTES,
@@ -280,6 +280,7 @@ export async function sweepStorageLimit(
   do {
     const page = await env.BUCKET.list({ include: ["customMetadata"], limit: 1000, cursor });
     for (const obj of page.objects) {
+      if (isTombstone(obj)) continue;
       total += obj.size;
       const m = obj.customMetadata ?? {};
       candidates.push({ key: obj.key, size: obj.size, uploaded: Number(m.uploaded_ms) || Date.parse(m.uploaded ?? "") || obj.uploaded.getTime() });

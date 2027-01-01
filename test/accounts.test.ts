@@ -102,7 +102,7 @@ describe("email login", () => {
 
     // Uploads made while logged in belong to the account.
     const up = await call(
-      new Request(`${MAIN}/api/upload`, {
+      new Request(`${MAIN}/api/upload?expire=perm`, {
         method: "PUT",
         body: png(),
         headers: { cookie, ...ORIGIN, ...UPLOAD_AUTH, accept: "application/json", "cf-connecting-ip": freshIp() },
