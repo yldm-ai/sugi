@@ -44,7 +44,7 @@ export const MCP_MAX_BYTES = 20 * 1024 * 1024;
 
 export const MCP_VERSION = "1.0.0";
 
-const expire = z.enum(["1h", "12h", "72h"]).optional().describe("Delete the file after this long. Omit to keep it forever.");
+const expire = z.enum(["perm", "1h", "12h", "72h", "30d"]).optional().describe("Delete the file after this long. Omit for the 30-day default; use perm to keep it forever.");
 const style = z.enum(["random", "cute"]).optional().describe('Link style: "random" (default, hard to guess) or "cute" (word-word-NN, easier to guess).');
 
 function text(value: unknown) {
@@ -349,7 +349,7 @@ function buildServer(request: Request, env: Env, admin: boolean): McpServer {
           );
         const uploader = await authorizeUpload(request, env, "upload", count);
         const opts = parseOptions((k) =>
-          k === "expire" ? (args.expire ?? null) : k === "style" ? (args.style ?? null) : k === "name" ? (args.filename ?? null) : null,
+          k === "expire" ? (args.expire ?? "30d") : k === "style" ? (args.style ?? null) : k === "name" ? (args.filename ?? null) : null,
         );
         const made = await createUploadLinks(env, uploader, opts, count);
         return text({
@@ -381,7 +381,7 @@ function buildServer(request: Request, env: Env, admin: boolean): McpServer {
       try {
         const uploader = await authorizeUpload(request, env);
         const opts = parseOptions((k) =>
-          k === "expire" ? (args.expire ?? null) : k === "style" ? (args.style ?? null) : k === "name" ? (args.filename ?? null) : null,
+          k === "expire" ? (args.expire ?? "30d") : k === "style" ? (args.style ?? null) : k === "name" ? (args.filename ?? null) : null,
         );
         return text(summary(await storeBytes(env, uploader, opts, decodeBase64(args.data))));
       } catch (err) {
@@ -400,7 +400,7 @@ function buildServer(request: Request, env: Env, admin: boolean): McpServer {
     async (args) => {
       try {
         const uploader = await authorizeUpload(request, env);
-        const opts = parseOptions((k) => (k === "expire" ? (args.expire ?? null) : k === "style" ? (args.style ?? null) : null));
+        const opts = parseOptions((k) => (k === "expire" ? (args.expire ?? "30d") : k === "style" ? (args.style ?? null) : null));
         return text(summary(await importUrl(env, uploader, opts, args.url)));
       } catch (err) {
         return failure(err);

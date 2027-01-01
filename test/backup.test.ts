@@ -26,7 +26,7 @@ describe("backup", () => {
   });
 
   it("copies permanent files once, and leaves temporary files out", async () => {
-    const perm = await upload();
+    const perm = await upload(undefined, "?expire=perm");
     const temp = await upload(undefined, "?expire=1h");
     await fullPass();
     const copy = await env.BACKUP!.head(`f/${perm.id}`);

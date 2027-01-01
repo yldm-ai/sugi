@@ -77,8 +77,8 @@ export function devPage(ctx: Ctx): Page {
     [
       "POST /api/upload",
       t(
-        `上传：multipart 字段 file（文件）或 url（链接），可选 expire（1h、12h、72h，不填就是永久）、style（random 或 cute）、name（显示用的文件名）。单个请求最多 ${singleMb} MB`,
-        `Upload: multipart field file, or url to import a link; optional expire (1h, 12h, 72h; omit for forever), style (random or cute), name (display name). Up to ${singleMb} MB per request`,
+        `上传：multipart 字段 file（文件）或 url（链接），可选 expire（1h、12h、72h、30d 或 perm；不填就是30天）、style（random 或 cute）、name（显示用的文件名）。单个请求最多 ${singleMb} MB`,
+        `Upload: multipart field file, or url to import a link; optional expire (1h, 12h, 72h, 30d or perm; omit for 30 days), style (random or cute), name (display name). Up to ${singleMb} MB per request`,
       ),
     ],
     [
@@ -147,10 +147,12 @@ ${ctx.gated ? `<p class="lead">${t('这个网站的上传接口需要请求头 <
 <section class="stack" data-panel="dev:api">
 <h2 class="h2">${t("上传", "Upload")}</h2>
 ${codeBlock(ctx, [
-  { kind: "comment", text: t("# 永久保存，返回直链", "# keep forever, prints the direct link") },
+  { kind: "comment", text: t("# 默认保存30天，返回直链", "# keep for 30 days by default, prints the direct link") },
   { kind: "cmd", text: `curl -F "file=@cat.png" ${api}` },
+  { kind: "comment", text: t("# 永久保存，显式使用 perm", "# keep forever, say perm explicitly"), gap: true },
+  { kind: "cmd", text: `curl -F "file=@cat.png" -F "expire=perm" ${api}` },
   { kind: "out", text: `${ctx.env.FILES_ORIGIN}/k3x9qa2m.png` },
-  { kind: "comment", text: t("# 临时保存：1h / 12h / 72h", "# temporary: 1h / 12h / 72h"), gap: true },
+  { kind: "comment", text: t("# 临时保存：1h / 12h / 72h / 30d", "# temporary: 1h / 12h / 72h / 30d"), gap: true },
   { kind: "cmd", text: `curl -F "file=@cat.png" -F "expire=1h" ${api}` },
   { kind: "comment", text: t("# 从链接搬运", "# import from a link"), gap: true },
   { kind: "cmd", text: `curl -F "url=https://example.com/a.png" ${api}` },

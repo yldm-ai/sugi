@@ -75,8 +75,8 @@ export function faqPage(ctx: Ctx): Page {
     faqItem(
       t("文件会保存多久？", "How long are files kept?"),
       t(
-        `选「永久」的文件会一直保存，除非违反使用条款被删除，或者你用删除凭证自己删掉。选 1 小时、12 小时或 3 天的，链接放在 ${host(ctx.env.TMP_ORIGIN)} 下，到期后链接立刻失效，文件会在之后十分钟左右内被清理。`,
-        `Files kept “forever” stay until they break the terms or you delete them with their delete token. Files kept for 1 hour, 12 hours or 3 days get a ${host(ctx.env.TMP_ORIGIN)} link that stops working the moment it expires; the file itself is cleaned up within about ten minutes after that.`,
+        `新上传默认保存30天。选「永久」的文件会一直保存，除非违反使用条款被删除，或者你用删除凭证自己删掉；选其他时间的，链接放在 ${host(ctx.env.TMP_ORIGIN)} 下，到期后链接立刻失效，文件会在之后十分钟左右内被清理。`,
+        `New uploads stay for 30 days by default. Files kept “forever” stay until they break the terms or you delete them with their delete token; other temporary links stop working the moment they expire and the file is cleaned up within about ten minutes.`,
       ),
     ),
     faqItem(

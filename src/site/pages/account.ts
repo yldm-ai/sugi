@@ -128,7 +128,7 @@ ${providerButtons(ctx, u.providers.join(","), true)}
 <p class="small">${ctx.flags.account.includes("sync") ? t('登录状态下新上传的文件会记在这个账号下，在 <a href="/mine" data-nav>我的文件</a> 里换设备也能看到。', 'New uploads made while logged in are recorded under this account; see them on any device under <a href="/mine" data-nav>My files</a>.') : t("登录状态下新上传的文件会记在这个账号下。", "New uploads made while logged in are recorded under this account.")}</p>
 <form method="post" action="/auth/logout"><button class="mini" type="submit">${t("退出登录", "Log out")}</button></form>
 <details class="danger-zone"><summary>${t("删除账号", "Delete account")}</summary>
-<p class="small">${t("删除账号会删掉你的登录方式、通行密钥和会话。上传的文件默认保留（链接继续有效），勾选下面一项则一起删除。", "Deleting the account removes its logins, passkeys and sessions. Uploaded files stay (their links keep working) unless you tick the box below.")}</p>
+<p class="small">${t("删除账号会删掉你的登录方式、通行密钥和会话。上传文件按各自的保存期限处理，勾选下面一项则一起删除。", "Deleting the account removes its logins, passkeys and sessions. Uploaded files follow their retention periods unless you tick the box below to delete them too.")}</p>
 <label class="check"><input type="checkbox" id="delete-files"> ${t("同时删除这个账号上传的文件和打包链接", "Also delete the files and albums this account uploaded")}</label>
 <button type="button" class="mini danger" data-account-delete data-confirm="${esc(t("确定要删除账号吗？这一步不能撤销。", "Delete the account? This cannot be undone."))}" data-fail="${esc(t("没能删除账号，再试一次吧。", "The account could not be deleted; please try again."))}">${t("删除账号", "Delete account")}</button>
 </details>

@@ -46,6 +46,7 @@ export const EXPIRIES = {
   "1h": 3600,
   "12h": 12 * 3600,
   "72h": 72 * 3600,
+  "30d": 30 * 24 * 3600,
 } as const;
 export type ExpiryId = keyof typeof EXPIRIES;
 
@@ -56,5 +57,6 @@ export function parseExpiry(raw: string | null | undefined): ExpiryId | null | "
   if (v === "1h" || v === "60m") return "1h";
   if (v === "12h") return "12h";
   if (v === "72h" || v === "3d") return "72h";
+  if (v === "30d" || v === "30days") return "30d";
   return "invalid";
 }

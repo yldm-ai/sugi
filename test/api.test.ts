@@ -1,6 +1,6 @@
 import { env } from "cloudflare:test";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { sweepExpired } from "../src/files";
+import { sweepExpired, sweepStorageLimit } from "../src/files";
 import worker from "../src/index";
 import { ADMIN, avif, call, FILES, freshIp, hmacHex, jpeg, MAIN, mp4, png, put, TMP, TRUSTED, upload, UPLOAD_AUTH, webm, expectRateLimited } from "./helpers";
 
@@ -31,12 +31,12 @@ describe("PUT /api/upload", () => {
     const m = obj!.customMetadata!;
     expect(m.source).toBe(await hmacHex("test-ip-hash-secret", ip));
     expect(m.ext).toBe("png");
-    expect(m.expires).toBeUndefined();
+    expect(Number(m.expires) - Date.now()).toBeGreaterThan(29 * 24 * 3600e3);
     expect(JSON.stringify(m)).not.toContain(ip);
   });
 
   it("returns JSON with a delete token whose hash, not the token, is stored", async () => {
-    const r = await upload(png(), "?name=%E7%8C%AB.png");
+    const r = await upload(png(), "?name=%E7%8C%AB.png&expire=perm");
     expect(r).toMatchObject({
       url: expect.stringMatching(RANDOM_URL),
       page: `https://sugi.moe/f/${r.id}`,
@@ -238,7 +238,7 @@ describe("serving files", () => {
   });
 
   it("keeps namespaces apart and checks the extension", async () => {
-    const perm = await upload(png());
+    const perm = await upload(png(), "?expire=perm");
     const tmp = await upload(png(), "?expire=1h");
     expect((await call(new Request(`${TMP}/${perm.id}.png`))).status).toBe(404);
     expect((await call(new Request(`${FILES}/${tmp.id}.png`))).status).toBe(404);
@@ -308,9 +308,26 @@ describe("temporary files expire", () => {
   });
 });
 
+describe("storage limit", () => {
+  it("removes the oldest objects until the bucket is below the limit", async () => {
+    const before = await env.BUCKET.list();
+    const beforeBytes = before.objects.reduce((n, obj) => n + obj.size, 0);
+    const old = `storage-old-${Date.now()}`;
+    const newer = `storage-new-${Date.now()}`;
+    await env.BUCKET.put(old, png(100), { customMetadata: { uploaded_ms: "1" } });
+    await env.BUCKET.put(newer, png(100), { customMetadata: { uploaded_ms: "2" } });
+    const result = await sweepStorageLimit(env, beforeBytes + 150);
+    expect(result.deleted).toContain(old);
+    expect(result.deleted).not.toContain(newer);
+    expect(result.remaining_bytes).toBeLessThan(beforeBytes + 150);
+    expect(await env.BUCKET.head(old)).toBeNull();
+    expect(await env.BUCKET.head(newer)).not.toBeNull();
+  });
+});
+
 describe("GET/DELETE /api/files/:id", () => {
   it("returns public info only", async () => {
-    const r = await upload(png(), "?name=a.png");
+    const r = await upload(png(), "?name=a.png&expire=perm");
     const res = await call(new Request(`${MAIN}/api/files/${r.id}`));
     const info = await res.json<Record<string, unknown>>();
     expect(info).toMatchObject({ id: r.id, url: r.url, page: r.page, name: "a.png", type: "image/png", expires_at: null });

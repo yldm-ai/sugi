@@ -102,7 +102,7 @@ describe("page metadata", () => {
 
 describe("noindex", () => {
   it("user content, personal pages and errors are noindex with header and meta", async () => {
-    const img = await upload(png());
+    const img = await upload(png(), "?expire=perm");
     const vid = await upload(mp4(), "?expire=1h");
     for (const path of [`/f/${img.id}`, `/f/${vid.id}`, "/mine", "/nope"]) {
       const res = await get(path);

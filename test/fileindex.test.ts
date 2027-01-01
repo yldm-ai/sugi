@@ -21,7 +21,7 @@ async function fullPass(now = Date.now(), batch = 1000) {
 
 describe("file index", () => {
   it("indexes uploads as they are stored, with name, source and content hash", async () => {
-    const f = await upload(png(), "?name=cat.png");
+    const f = await upload(png(), "?name=cat.png&expire=perm");
     const r = await row(`f/${f.id}`);
     expect(r).toMatchObject({ size: f.size, type: "image/png", name: "cat.png", expires_at: null });
     expect(r!.source).toMatch(/^[0-9a-f]{64}$/);
@@ -46,7 +46,7 @@ describe("file index", () => {
   });
 
   it("the cron brings in files it does not know, repairs changed rows and drops rows of vanished files", async () => {
-    const keep = await upload(png(), "?name=keep.png");
+    const keep = await upload(png(), "?name=keep.png&expire=perm");
     const missing = await upload();
     // A file stored before the index existed.
     await env.DB.prepare("DELETE FROM file_index WHERE key = ?").bind(`f/${missing.id}`).run();

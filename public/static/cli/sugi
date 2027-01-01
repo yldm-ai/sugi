@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # sugi: upload images and short videos to a sugi server (https://sugi.moe unless SUGI_URL or the installer says otherwise) from the terminal.
 #
-#   sugi up [-e 1h|12h|72h] [--cute] [--name NAME] [--clipboard] [--json] [--no-copy] FILE...|-
+#   sugi up [-e perm|1h|12h|72h|30d] [--cute] [--name NAME] [--clipboard] [--json] [--no-copy] FILE...|-
 #   sugi album [--json] TITLE FILE|ID|LINK...
 #   sugi ls [--json]
 #   sugi rm ID|LINK...
@@ -34,7 +34,8 @@ usage() {
 sugi: upload images and short videos to ${BASE#*://}
 
   sugi up [options] FILE...      upload; prints one link per file and copies them
-      -e, --expire 1h|12h|72h    delete after this long (default: keep forever)
+      -e, --expire perm|1h|12h|72h|30d
+                                  retention (default: 30 days; use perm for forever)
       --cute                     cute link names (word-word-NN, easier to guess)
       --name NAME                display name (useful with "-" for stdin)
       --clipboard                upload the image on the clipboard
@@ -327,7 +328,7 @@ parse_up_flags() {
     esac
     shift
   done
-  case "$EXPIRE" in "" | 1h | 12h | 72h) ;; 3d) EXPIRE=72h ;; *) err "保存时间只能是 1h、12h 或 72h" "expire must be 1h, 12h or 72h"; exit 2 ;; esac
+  case "$EXPIRE" in "" | perm | 1h | 12h | 72h | 30d) ;; 3d) EXPIRE=72h ;; *) err "保存时间只能是 perm、1h、12h、72h 或 30d" "expire must be perm, 1h, 12h, 72h or 30d"; exit 2 ;; esac
 }
 
 # Uploads every argument; fills UPLOADED_IDS and UPLOADED_URLS. Returns the number of failures.

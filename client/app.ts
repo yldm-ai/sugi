@@ -62,7 +62,7 @@ interface Prefs {
   expiry: ExpiryId;
 }
 type FmtId = "url" | "md" | "html" | "bb";
-type ExpiryId = "perm" | "1h" | "12h" | "72h";
+type ExpiryId = "perm" | "1h" | "12h" | "72h" | "30d";
 
 interface HistItem {
   id: string;
@@ -101,7 +101,7 @@ function load<T>(key: string, fallback: T): T {
 }
 
 const prefs: Prefs = Object.assign(
-  { night: null, cuteNames: true, sound: false, autoCopy: true, stripExif: true, fmt: "url", expiry: "perm" } as Prefs,
+  { night: null, cuteNames: true, sound: false, autoCopy: true, stripExif: true, fmt: "url", expiry: "30d" } as Prefs,
   load("sugi.prefs.v1", {}),
 );
 let hist: HistItem[] = load("sugi.history.v1", []);
@@ -360,7 +360,7 @@ function errorFor(status: number, body: any, retryAfter: string | null): string 
 
 function queryFor(u: Upload, extra: Record<string, string> = {}): string {
   const q = new URLSearchParams(extra);
-  if (prefs.expiry !== "perm") q.set("expire", prefs.expiry);
+  q.set("expire", prefs.expiry);
   q.set("style", prefs.cuteNames ? "cute" : "random");
   if (u.name) q.set("name", u.name);
   return q.toString();
@@ -539,7 +539,7 @@ async function runUpload(u: Upload) {
     }, 300);
     const form = new FormData();
     form.set("url", u.remote);
-    if (prefs.expiry !== "perm") form.set("expire", prefs.expiry);
+    form.set("expire", prefs.expiry);
     form.set("style", prefs.cuteNames ? "cute" : "random");
     r = await xhr("POST", "/api/upload", form, {});
     clearInterval(timer);
@@ -1894,7 +1894,7 @@ function showDragOverlay(on: boolean) {
   dragging = on;
   let el = $("#dragover");
   if (on && !el) {
-    const exp = { perm: T.expPerm, "1h": T.exp1h, "12h": T.exp12h, "72h": T.exp72h }[prefs.expiry];
+    const exp = { perm: T.expPerm, "1h": T.exp1h, "12h": T.exp12h, "72h": T.exp72h, "30d": T.exp30d }[prefs.expiry];
     el = h(
       "div",
       { class: "dragover", id: "dragover" },

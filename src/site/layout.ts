@@ -203,8 +203,8 @@ export function mailLink(addr: string | null): string | null {
 
 export function siteDescription(ctx: Ctx): string {
   return tr(ctx)(
-    "匿名、免费、不用注册的图床：拖进来就能拿到图片和短视频的直链，可以永久保存，也可以 1 小时到 3 天后自动消失。",
-    "Anonymous, free image host with no sign-up: drop in a picture or short video and get a direct link, kept forever or deleted after 1 hour to 3 days.",
+    "匿名、免费、不用注册的图床：拖进来就能拿到图片和短视频的直链，新上传默认保存30天，也可以永久保存或更早自动消失。",
+    "Anonymous, free image host with no sign-up: drop in a picture or short video and get a direct link, kept for 30 days by default, forever by choice, or deleted sooner.",
   );
 }
 
