@@ -293,7 +293,7 @@ export async function sweepStorageLimit(
   const deleted: string[] = [];
   let bytes = 0;
   for (const candidate of candidates) {
-    if (total - bytes < limit) break;
+    if (total - bytes <= limit) break;
     deleted.push(candidate.key);
     bytes += candidate.size;
   }

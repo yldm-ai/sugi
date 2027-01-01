@@ -366,7 +366,7 @@ describe("storage limit", () => {
     expect((await call(new Request(taken.url))).status).toBe(451);
   });
 
-  it("keeps deleting when removing the oldest object lands exactly on the limit", async () => {
+  it("stops when removing the oldest object lands exactly on the limit", async () => {
     const before = await env.BUCKET.list();
     const beforeBytes = before.objects.reduce((n, obj) => n + obj.size, 0);
     const oldest = `storage-eq-1-${Date.now()}`;
@@ -380,7 +380,7 @@ describe("storage limit", () => {
     expect(result.deleted).toContain(oldest);
     expect(result.deleted).toContain(middle);
     expect(result.deleted).not.toContain(newest);
-    expect(result.remaining_bytes).toBeLessThan(limit);
+    expect(result.remaining_bytes).toBe(limit);
     expect(await env.BUCKET.head(oldest)).toBeNull();
     expect(await env.BUCKET.head(middle)).toBeNull();
     expect(await env.BUCKET.head(newest)).not.toBeNull();
