@@ -79,8 +79,14 @@ describe("ids", () => {
 
 describe("parsers", () => {
   it("parseExpiry", () => {
-    expect(parseExpiry(undefined)).toBeNull();
+    expect(parseExpiry(undefined)).toBe("30d");
+    expect(parseExpiry(null)).toBe("30d");
+    expect(parseExpiry("")).toBe("30d");
+    expect(parseExpiry("   ")).toBe("30d");
     expect(parseExpiry("perm")).toBeNull();
+    expect(parseExpiry("permanent")).toBeNull();
+    expect(parseExpiry("never")).toBeNull();
+    expect(parseExpiry("0")).toBeNull();
     expect(parseExpiry(" 1H ")).toBe("1h");
     expect(parseExpiry("3d")).toBe("72h");
     expect(parseExpiry("30days")).toBe("30d");

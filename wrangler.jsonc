@@ -19,7 +19,7 @@
     "binding": "ASSETS",
     "run_worker_first": true
   },
-  // Deletes expired temporary uploads.
+  // Deletes expired temporary uploads and enforces the 5 GB storage limit.
   "triggers": {
     "crons": ["*/10 * * * *", "5 0 * * *"]
   },

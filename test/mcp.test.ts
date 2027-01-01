@@ -71,7 +71,8 @@ describe("/mcp", () => {
       "upload_url",
     ]);
     const how = init.body.result.instructions as string;
-    for (const needle of ["sugi up", "/install.sh", "create_upload", "upload_url", "no SVG", "fonts"]) expect(how, needle).toContain(needle);
+    const needles = ["sugi up", "-e perm", "30 days", "/install.sh", "create_upload", "upload_url", "no SVG", "fonts"];
+    for (const needle of needles) expect(how, needle).toContain(needle);
   });
 
   it("upload_file stores base64 data and delete_file removes it with the returned token", async () => {
@@ -89,6 +90,11 @@ describe("/mcp", () => {
     const wrong = await tool("delete_file", { id: up.data.id, delete_token: "d_nope" });
     expect(wrong.isError).toBe(true);
     expect(wrong.text).toContain("403");
+    const def = await tool("upload_file", { data: b64(png(200)), filename: "default.png" });
+    expect(def.isError).toBeFalsy();
+    expect(def.data.url).toMatch(/^https:\/\/tmp\.sugi\.moe\/[a-z0-9]{8}\.png$/);
+    expect(Date.parse(def.data.expires_at) - Date.now()).toBeGreaterThan(29 * 24 * 3600e3);
+
     const del = await tool("delete_file", { id: up.data.id, delete_token: up.data.delete_token });
     expect(del.data).toMatchObject({ deleted: up.data.id });
     expect((await call(new Request(up.data.url))).status).toBe(404);

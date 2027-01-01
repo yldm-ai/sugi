@@ -1,6 +1,7 @@
 // Files of the current API: ids, R2 keys (f/<id> permanent, t/<id> temporary), metadata, public links, lookup, deletion and the expiry sweep. Storing lives in upload.ts and serving in serve.ts.
 import { deletionResponse, purgeCache } from "./cache";
 import { constantTimeEqual, sha256Hex } from "./crypto";
+import { retryD1 } from "./d1";
 import { assertMayUpload, HttpError, isAdmin, jsonResponse, retryR2, textResponse, type Uploader, wantsJson } from "./http";
 import { unindex } from "./fileindex";
 import { assertFileNotRemoved, isTombstone, takedown } from "./moderation";
@@ -9,7 +10,6 @@ import { accountsOn, forgetFiles, ownsFile, resolvePrincipal } from "./auth/core
 import { EXPIRIES, type ExpiryId, NAME_MAX, parseExpiry } from "./limits";
 import { MEDIA_BY_EXT, type MediaType } from "./sniff";
 
-const _MiB = 1024 * 1024;
 export const STORAGE_LIMIT_BYTES = 5_000_000_000;
 
 export const IMAGE_CSP = "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'";
@@ -59,8 +59,7 @@ export function sanitizeName(raw: string | null | undefined): string | null {
 }
 
 export function parseOptions(get: (key: string) => string | null): UploadOptions {
-  const rawExpire = get("expire") ?? get("expires") ?? get("expiry");
-  const expire = rawExpire === null ? "30d" : parseExpiry(rawExpire);
+  const expire = parseExpiry(get("expire") ?? get("expires") ?? get("expiry"));
   if (expire === "invalid") throw new HttpError(400, 'invalid "expire": use 1h, 12h, 72h, 30d or perm');
   const styleRaw = (get("style") ?? "random").toLowerCase();
   if (styleRaw !== "random" && styleRaw !== "cute") throw new HttpError(400, 'invalid "style": use random or cute');
@@ -258,8 +257,8 @@ export async function sweepExpired(env: Env, now = Date.now()): Promise<{ delete
     cursor = page.truncated ? page.cursor : undefined;
   } while (cursor);
   for (let i = 0; i < expired.length; i += 1000) await env.BUCKET.delete(expired.slice(i, i + 1000));
-  await unindex(env, expired);
-  if (accountsOn(env)) await forgetFiles(env, expired);
+  await retryD1(() => unindex(env, expired));
+  if (accountsOn(env)) await retryD1(() => forgetFiles(env, expired));
   return { deleted: expired, cachePurged: await purgeCache(env, expired) };
 }
 
@@ -299,7 +298,7 @@ export async function sweepStorageLimit(
     bytes += candidate.size;
   }
   for (let i = 0; i < deleted.length; i += 1000) await env.BUCKET.delete(deleted.slice(i, i + 1000));
-  await unindex(env, deleted);
-  if (accountsOn(env)) await forgetFiles(env, deleted);
+  await retryD1(() => unindex(env, deleted));
+  if (accountsOn(env)) await retryD1(() => forgetFiles(env, deleted));
   return { deleted, bytes, remaining_bytes: total - bytes, cachePurged: await purgeCache(env, deleted) };
 }
