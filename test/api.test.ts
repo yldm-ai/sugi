@@ -65,8 +65,20 @@ describe("PUT /api/upload", () => {
     expect(exp - before).toBeLessThan(3600e3 + 5000);
     expect(await env.BUCKET.head(`t/${r.id}`)).not.toBeNull();
     expect(await env.BUCKET.head(`f/${r.id}`)).toBeNull();
-    for (const e of ["12h", "72h", "3d"]) expect((await upload(png(), `?expire=${e}`)).expires_at).not.toBeNull();
+    for (const e of ["12h", "72h", "3d", "30d"]) expect((await upload(png(), `?expire=${e}`)).expires_at).not.toBeNull();
     expect((await call(put("/api/upload?expire=5y", png()))).status).toBe(400);
+  });
+
+  it("defaults an empty expire parameter to 30 days while explicit perm stays permanent", async () => {
+    const empty = await upload(png(), "?expire=");
+    expect(empty.url).toMatch(/^https:\/\/tmp\.sugi\.moe\/[a-z0-9]{8}\.png$/);
+    expect(Date.parse(empty.expires_at!) - Date.now()).toBeGreaterThan(29 * 24 * 3600e3);
+    expect(await env.BUCKET.head(`t/${empty.id}`)).not.toBeNull();
+
+    const perm = await upload(png(), "?expire=perm");
+    expect(perm.url).toMatch(RANDOM_URL);
+    expect(perm.expires_at).toBeNull();
+    expect(await env.BUCKET.head(`f/${perm.id}`)).not.toBeNull();
   });
 
   it.each([
@@ -143,6 +155,12 @@ describe("POST /api/upload (multipart)", () => {
     const r = await res.json<{ url: string; name: string; expires_at: string }>();
     expect(r.url).toMatch(/^https:\/\/tmp\.sugi\.moe\//);
     expect(r.name).toBe("shot.png");
+
+    const def = await call(form({ file: new Blob([png()]), expire: "" }, "default.png"));
+    expect(def.status).toBe(201);
+    const d = await def.json<{ url: string; expires_at: string | null }>();
+    expect(d.url).toMatch(/^https:\/\/tmp\.sugi\.moe\//);
+    expect(Date.parse(d.expires_at!) - Date.now()).toBeGreaterThan(29 * 24 * 3600e3);
   });
 
   it("prefers an explicit name field and strips paths and control characters", async () => {
@@ -346,6 +364,51 @@ describe("storage limit", () => {
     expect(result.deleted).toContain(victim);
     expect(result.deleted).not.toContain(`f/${taken.id}`);
     expect((await call(new Request(taken.url))).status).toBe(451);
+  });
+
+  it("keeps deleting when removing the oldest object lands exactly on the limit", async () => {
+    const before = await env.BUCKET.list();
+    const beforeBytes = before.objects.reduce((n, obj) => n + obj.size, 0);
+    const oldest = `storage-eq-1-${Date.now()}`;
+    const middle = `storage-eq-2-${Date.now()}`;
+    const newest = `storage-eq-3-${Date.now()}`;
+    await env.BUCKET.put(oldest, png(100), { customMetadata: { uploaded_ms: "1" } });
+    await env.BUCKET.put(middle, png(100), { customMetadata: { uploaded_ms: "2" } });
+    await env.BUCKET.put(newest, png(100), { customMetadata: { uploaded_ms: "3" } });
+    const limit = beforeBytes + 200;
+    const result = await sweepStorageLimit(env, limit);
+    expect(result.deleted).toContain(oldest);
+    expect(result.deleted).toContain(middle);
+    expect(result.deleted).not.toContain(newest);
+    expect(result.remaining_bytes).toBeLessThan(limit);
+    expect(await env.BUCKET.head(oldest)).toBeNull();
+    expect(await env.BUCKET.head(middle)).toBeNull();
+    expect(await env.BUCKET.head(newest)).not.toBeNull();
+    await env.BUCKET.delete(newest);
+  });
+
+  it("evicts oldest permanent and temporary files and purges their cached origin copies", async () => {
+    const perm = await upload(png(200), "?expire=perm");
+    const tmp = await upload(png(200), "?expire=30d");
+    const permObj = await env.BUCKET.get(`f/${perm.id}`);
+    await env.BUCKET.put(`f/${perm.id}`, await permObj!.arrayBuffer(), {
+      httpMetadata: permObj!.httpMetadata,
+      customMetadata: { ...permObj!.customMetadata, uploaded_ms: "1" },
+    });
+    const calls: string[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      calls.push(`${String(input)} ${init?.body ?? ""}`);
+      return Response.json({ success: true });
+    });
+    const total = (await env.BUCKET.list()).objects.reduce((n, obj) => n + obj.size, 0);
+    const cacheEnv = { ...env, CACHE_ORIGIN: "https://r2.sugi.test", ZONE_ID: "z", CF_PURGE_TOKEN: "p" } as Env;
+    const result = await sweepStorageLimit(cacheEnv, total - 1);
+    expect(result.deleted).toContain(`f/${perm.id}`);
+    expect(result.deleted).not.toContain(`t/${tmp.id}`);
+    expect(result.cachePurged).toBe(true);
+    expect(calls.some((c) => c.includes(`https://r2.sugi.test/f/${perm.id}`))).toBe(true);
+    expect(await env.BUCKET.head(`f/${perm.id}`)).toBeNull();
+    expect(await env.BUCKET.head(`t/${tmp.id}`)).not.toBeNull();
   });
 });
 

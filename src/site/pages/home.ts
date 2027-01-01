@@ -12,7 +12,6 @@ export function homePage(ctx: Ctx): Page {
   const t = tr(ctx);
   const b = brand(ctx.env);
   const strip = (o: string) => esc(o.replace(/^https?:\/\//, ""));
-  const filesHost = strip(ctx.env.FILES_ORIGIN);
   const tmpHost = strip(ctx.env.TMP_ORIGIN);
   const maxMb = MAX_FILE_BYTES / MiB;
   const videoNote =
@@ -105,11 +104,11 @@ ${ctx.gated ? `<p class="gate" id="gate">${t("这个网站目前只接受带令�
 ${
   ctx.flags.cli
     ? `<div class="cmdl"><span class="ps">$ </span>sugi up cat.png</div>
-<div class="out">${filesHost}/k3x9qa2m.png${t("（已复制）", " (copied)")}</div>
+<div class="out">${tmpHost}/k3x9qa2m.png${t("（已复制）", " (copied)")}</div>
 <div class="cmdl mt6"><span class="ps">$ </span>sugi up -e 1h secret.jpg</div>
 <div class="out">${tmpHost}/8fj2mz7q.jpg · ${t("1 小时后消失", "gone in 1 hour")}</div>`
     : `<div class="cmdl"><span class="ps">$ </span>curl -F file=@cat.png ${esc(ctx.env.MAIN_ORIGIN)}/api/upload</div>
-<div class="out">${esc(ctx.env.FILES_ORIGIN)}/k3x9qa2m.png</div>
+<div class="out">${esc(ctx.env.TMP_ORIGIN)}/k3x9qa2m.png</div>
 <div class="cmdl mt6"><span class="ps">$ </span>curl -F file=@secret.jpg -F expire=1h ${esc(ctx.env.MAIN_ORIGIN)}/api/upload</div>
 <div class="out">${esc(ctx.env.TMP_ORIGIN)}/8fj2mz7q.jpg · ${t("1 小时后消失", "gone in 1 hour")}</div>`
 }

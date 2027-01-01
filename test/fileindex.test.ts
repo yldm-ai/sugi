@@ -1,7 +1,7 @@
 import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { reindexStep } from "../src/fileindex";
-import { sweepExpired } from "../src/files";
+import { sweepExpired, sweepStorageLimit } from "../src/files";
 import { takedown } from "../src/moderation";
 import { call, MAIN, png, upload } from "./helpers";
 
@@ -43,6 +43,16 @@ describe("file index", () => {
     const c = await upload(png(), "?expire=1h");
     await sweepExpired(env, Date.now() + 2 * 3600e3);
     expect(await row(`t/${c.id}`)).toBeNull();
+
+    const d = await upload(png(200), "?expire=perm");
+    const obj = await env.BUCKET.get(`f/${d.id}`);
+    await env.BUCKET.put(`f/${d.id}`, await obj!.arrayBuffer(), {
+      httpMetadata: obj!.httpMetadata,
+      customMetadata: { ...obj!.customMetadata, uploaded_ms: "1" },
+    });
+    const total = (await env.BUCKET.list()).objects.reduce((n, o) => n + o.size, 0);
+    await sweepStorageLimit(env, total - 1);
+    expect(await row(`f/${d.id}`)).toBeNull();
   });
 
   it("the cron brings in files it does not know, repairs changed rows and drops rows of vanished files", async () => {

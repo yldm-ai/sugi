@@ -49,11 +49,13 @@ export const EXPIRIES = {
   "30d": 30 * 24 * 3600,
 } as const;
 export type ExpiryId = keyof typeof EXPIRIES;
+export const DEFAULT_EXPIRY: ExpiryId = "30d";
 
 /** Accepts the API spellings plus the few aliases a person is likely to type. */
 export function parseExpiry(raw: string | null | undefined): ExpiryId | null | "invalid" {
   const v = (raw ?? "").trim().toLowerCase();
-  if (v === "" || v === "perm" || v === "permanent" || v === "never" || v === "0") return null;
+  if (v === "") return DEFAULT_EXPIRY;
+  if (v === "perm" || v === "permanent" || v === "never" || v === "0") return null;
   if (v === "1h" || v === "60m") return "1h";
   if (v === "12h") return "12h";
   if (v === "72h" || v === "3d") return "72h";

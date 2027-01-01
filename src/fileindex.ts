@@ -68,7 +68,7 @@ export function unindexStatements(env: Env, keys: string[]): D1PreparedStatement
 /** After files are deleted, expire or are taken down. */
 export async function unindex(env: Env, keys: string[]): Promise<void> {
   const stmts = unindexStatements(env, keys);
-  if (stmts.length) await env.DB.batch(stmts);
+  for (let i = 0; i < stmts.length; i += 100) await env.DB.batch(stmts.slice(i, i + 100));
 }
 
 interface Cursor {

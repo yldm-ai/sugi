@@ -88,7 +88,7 @@ function instructions(env: Env): string {
   return [
     `This server hosts images and short videos on ${brand(env).siteName} and returns direct links. Accepted: ${FORMATS}, up to ${MAX_FILE_BYTES / MB} MB per file. Every upload is public to anyone with the link.`,
     "Pick the upload path by where the file is:",
-    `1. Local files, and you can run shell commands: use the sugi CLI, it is fastest and handles any number of files and big files: \`sugi up <files...>\` (prints one link per file; add \`-e 1h|12h|72h\` for temporary links, \`--json\` for delete tokens). Install it once with \`curl -fsSL ${host}/install.sh | sh\`.`,
+    `1. Local files, and you can run shell commands: use the sugi CLI, it is fastest and handles any number of files and big files: \`sugi up <files...>\` (prints one link per file, kept for 30 days by default; add \`-e perm\` to keep forever or \`-e 1h|12h|72h\` for shorter temporary links, \`--json\` for delete tokens). Install it once with \`curl -fsSL ${host}/install.sh | sh\`.`,
     `2. Local files without the CLI: call create_upload with count = number of files, then upload each file to its own link with \`curl -T <path> '<upload_url>'\` (or \`curl -F file=@<path> '<upload_url>'\`). Links work once, expire after ${UPLOAD_LINK_TTL_SECONDS / 60} minutes and take files up to ${SINGLE_REQUEST_MAX_BYTES / MB} MB.`,
     "3. Files already on the internet: upload_url with the link.",
     `4. upload_file (base64 inside the tool call) only for small content you generated yourself; never re-type or hand-copy base64 of an existing file, it corrupts easily. Max ${MCP_MAX_BYTES / MB} MB.`,

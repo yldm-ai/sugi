@@ -317,10 +317,10 @@ export default {
     const step = (name: string, run: () => Promise<unknown>) => run().catch(failed(`maintenance: ${name}`));
     ctx.waitUntil(
       (async () => {
-        await step("expired files", () => sweepExpired(env));
-        await step("storage limit", () => sweepStorageLimit(env));
         // The cron may fire before the first request on a fresh deployment.
         await step("schema", () => ensureSchema(env.DB));
+        await step("expired files", () => sweepExpired(env));
+        await step("storage limit", () => sweepStorageLimit(env));
         await step("fingerprints", () => retryD1(() => eraseOldFingerprints(env)));
         await step("inbox", () => retryD1(() => sweepInbox(env)));
         await step("usage", () => retryD1(() => sweepUsage(env)));

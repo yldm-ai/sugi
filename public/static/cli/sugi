@@ -293,9 +293,11 @@ record() { tr -d '\n' <"$1" >>"$HISTORY"; printf '\n' >>"$HISTORY"; chmod 600 "$
 
 expiry_note() {
   case "$EXPIRE" in
+    perm) printf '\n' ;;
     1h) say " · 1 小时后消失" " · gone in 1 hour" ;;
     12h) say " · 12 小时后消失" " · gone in 12 hours" ;;
     72h) say " · 3 天后消失" " · gone in 3 days" ;;
+    "" | 30d) say " · 30 天后消失" " · gone in 30 days" ;;
     *) printf '\n' ;;
   esac
 }

@@ -206,17 +206,17 @@ ${ctx.flags.cli ? cliPanel(ctx) + mcpPanel(ctx) : ""}${toolsPanel(ctx)}`;
 
 function cliPanel(ctx: Ctx): string {
   const t = tr(ctx);
-  const files = ctx.env.FILES_ORIGIN;
+  const tmp = ctx.env.TMP_ORIGIN;
   return `<section class="stack" data-panel="dev:cli" hidden>
 <h2 class="h2">${t("安装", "Install")}</h2>
 ${codeBlock(ctx, [{ kind: "cmd", text: `curl -fsSL ${ctx.env.MAIN_ORIGIN}/install.sh | sh` }])}
 <p class="small">${t("一个 bash 脚本，只依赖 curl，macOS、Linux 和 WSL 都能用；装到 ~/.local/bin/sugi，安装脚本会校验下载文件的 SHA-256。", "A single bash script that only needs curl; works on macOS, Linux and WSL. It goes to ~/.local/bin/sugi and the installer checks the download's SHA-256.")}</p>
 <h2 class="h2 gap">${t("常用命令", "Everyday commands")}</h2>
 ${codeBlock(ctx, [
-  { kind: "comment", text: t("# 传一个或很多个，链接自动进剪贴板", "# upload one or many; the links land on your clipboard") },
+  { kind: "comment", text: t("# 默认保存 30 天，链接自动进剪贴板", "# kept for 30 days by default; links land on your clipboard") },
   { kind: "cmd", text: "sugi up cat.png dog.gif" },
-  { kind: "out", text: `cat.png  →  ${files}/k3x9qa2m.png` },
-  { kind: "out", text: `dog.gif  →  ${files}/p0w2nd7x.gif` },
+  { kind: "out", text: `cat.png  →  ${tmp}/k3x9qa2m.png` },
+  { kind: "out", text: `dog.gif  →  ${tmp}/p0w2nd7x.gif` },
   { kind: "comment", text: t("# 临时保存 1 小时", "# keep for 1 hour"), gap: true },
   { kind: "cmd", text: "sugi up -e 1h secret.jpg" },
   { kind: "comment", text: t("# 直接传剪贴板里的截图", "# upload the screenshot on your clipboard"), gap: true },
