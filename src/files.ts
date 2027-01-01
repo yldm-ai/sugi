@@ -10,6 +10,7 @@ import { EXPIRIES, type ExpiryId, NAME_MAX, parseExpiry } from "./limits";
 import { MEDIA_BY_EXT, type MediaType } from "./sniff";
 
 const _MiB = 1024 * 1024;
+export const STORAGE_LIMIT_BYTES = 5_000_000_000;
 
 export const IMAGE_CSP = "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'";
 export const VIDEO_CSP = "default-src 'none'; media-src 'self'; style-src 'unsafe-inline'";
@@ -58,8 +59,9 @@ export function sanitizeName(raw: string | null | undefined): string | null {
 }
 
 export function parseOptions(get: (key: string) => string | null): UploadOptions {
-  const expire = parseExpiry(get("expire") ?? get("expires") ?? get("expiry"));
-  if (expire === "invalid") throw new HttpError(400, 'invalid "expire": use 1h, 12h or 72h (omit for permanent)');
+  const rawExpire = get("expire") ?? get("expires") ?? get("expiry");
+  const expire = rawExpire === null ? "30d" : parseExpiry(rawExpire);
+  if (expire === "invalid") throw new HttpError(400, 'invalid "expire": use 1h, 12h, 72h, 30d or perm');
   const styleRaw = (get("style") ?? "random").toLowerCase();
   if (styleRaw !== "random" && styleRaw !== "cute") throw new HttpError(400, 'invalid "style": use random or cute');
   return { expire, style: styleRaw, name: sanitizeName(get("name")) };
@@ -259,4 +261,44 @@ export async function sweepExpired(env: Env, now = Date.now()): Promise<{ delete
   await unindex(env, expired);
   if (accountsOn(env)) await forgetFiles(env, expired);
   return { deleted: expired, cachePurged: await purgeCache(env, expired) };
+}
+
+interface StorageCandidate {
+  key: string;
+  size: number;
+  uploaded: number;
+}
+
+/** Cron: when the bucket reaches the storage ceiling, remove the oldest objects first. */
+export async function sweepStorageLimit(
+  env: Env,
+  limit = STORAGE_LIMIT_BYTES,
+): Promise<{ deleted: string[]; bytes: number; remaining_bytes: number; cachePurged: boolean }> {
+  const candidates: StorageCandidate[] = [];
+  let total = 0;
+  let cursor: string | undefined;
+  do {
+    const page = await env.BUCKET.list({ include: ["customMetadata"], limit: 1000, cursor });
+    for (const obj of page.objects) {
+      total += obj.size;
+      const m = obj.customMetadata ?? {};
+      candidates.push({ key: obj.key, size: obj.size, uploaded: Number(m.uploaded_ms) || Date.parse(m.uploaded ?? "") || obj.uploaded.getTime() });
+    }
+    cursor = page.truncated ? page.cursor : undefined;
+  } while (cursor);
+
+  if (total <= limit) return { deleted: [], bytes: 0, remaining_bytes: total, cachePurged: true };
+
+  candidates.sort((a, b) => a.uploaded - b.uploaded || a.key.localeCompare(b.key));
+  const deleted: string[] = [];
+  let bytes = 0;
+  for (const candidate of candidates) {
+    if (total - bytes < limit) break;
+    deleted.push(candidate.key);
+    bytes += candidate.size;
+  }
+  for (let i = 0; i < deleted.length; i += 1000) await env.BUCKET.delete(deleted.slice(i, i + 1000));
+  await unindex(env, deleted);
+  if (accountsOn(env)) await forgetFiles(env, deleted);
+  return { deleted, bytes, remaining_bytes: total - bytes, cachePurged: await purgeCache(env, deleted) };
 }

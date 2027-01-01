@@ -38,7 +38,7 @@ async function admin(name: string, args: Record<string, unknown>): Promise<any> 
 
 const sha256 = async (bytes: Uint8Array) =>
   Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)), (b) => b.toString(16).padStart(2, "0")).join("");
-const put = (body: Uint8Array, headers: Record<string, string> = {}, query = "") =>
+const put = (body: Uint8Array, headers: Record<string, string> = {}, query = "?expire=perm") =>
   call(new Request(`${MAIN}/api/upload${query}`, { method: "PUT", body, headers: { "cf-connecting-ip": freshIp(), accept: "application/json", ...headers } }));
 const html = { accept: "text/html" };
 

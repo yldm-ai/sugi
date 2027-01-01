@@ -171,7 +171,7 @@ describe("/mcp", () => {
   });
 
   it("upload links expire and anonymous callers cannot reserve more than the rate limit", async () => {
-    const made = await tool("create_upload", { filename: "named.png" });
+    const made = await tool("create_upload", { filename: "named.png", expire: "perm" });
     const link = (made.data.links[0].upload_url as string).replace("https://sugi.moe", MAIN);
     const now = Date.now();
     vi.spyOn(Date, "now").mockReturnValue(now + 11 * 60 * 1000);

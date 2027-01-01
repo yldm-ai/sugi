@@ -68,7 +68,7 @@ describe("template deployment", () => {
       expect(res.status).toBe(201);
       return res.json<{ url: string; page: string }>();
     };
-    const kept = await up();
+    const kept = await up("?expire=perm");
     expect(kept.url).toMatch(new RegExp(`^${HOST}/_files/[a-z0-9]{8}\\.png$`));
     expect(kept.page.startsWith(`${HOST}/`)).toBe(true);
     expect((await call(new Request(kept.url), TEMPLATE)).status).toBe(200);

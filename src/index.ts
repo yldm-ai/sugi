@@ -1,6 +1,6 @@
 import { handleAlbumCreate, handleAlbumDelete, handleAlbumGet } from "./albums";
 import { handleChunkAbort, handleChunkComplete, handleChunkCreate, handleChunkPart } from "./chunked";
-import { handleFileDelete, handleFileInfo, sweepExpired } from "./files";
+import { handleFileDelete, handleFileInfo, sweepExpired, sweepStorageLimit } from "./files";
 import { handleFileServe } from "./serve";
 import { handleUploadPost, handleUploadPut } from "./upload";
 import { errorResponse, HttpError, methodNotAllowed } from "./http";
@@ -318,6 +318,7 @@ export default {
     ctx.waitUntil(
       (async () => {
         await step("expired files", () => sweepExpired(env));
+        await step("storage limit", () => sweepStorageLimit(env));
         // The cron may fire before the first request on a fresh deployment.
         await step("schema", () => ensureSchema(env.DB));
         await step("fingerprints", () => retryD1(() => eraseOldFingerprints(env)));

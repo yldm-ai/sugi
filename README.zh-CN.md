@@ -4,7 +4,7 @@
 
 [English](README.md)
 
-sugi 是一个匿名图床，图片和短视频都能传，整个跑在 Cloudflare 上：一个 Worker，一个存文件的 R2 bucket，一个存打包链接的 D1 数据库。传图片不用注册（短视频默认要登录），拖进来就能拿到直链，可以永久保存，也可以 1 小时、12 小时或 3 天后自动删除。自带中英双语网站、HTTP API、命令行工具和 MCP 服务，还有一只什么都往腮帮子里屯的仓鼠。
+sugi 是一个匿名图床，图片和短视频都能传，整个跑在 Cloudflare 上：一个 Worker，一个存文件的 R2 bucket，一个存打包链接的 D1 数据库。传图片不用注册（短视频默认要登录），拖进来就能拿到直链，新上传默认保存30天，也可以永久保存或更早自动删除。自带中英双语网站、HTTP API、命令行工具和 MCP 服务，还有一只什么都往腮帮子里屯的仓鼠。
 
 作者自己运营的实例是 <https://sugi.moe>。这个仓库用来部署你自己的：你的名字、你的域名、你的规则。
 
@@ -16,7 +16,7 @@ sugi 是一个匿名图床，图片和短视频都能传，整个跑在 Cloudfla
 
 - 图片和短视频：PNG、JPEG、WebP、GIF、AVIF、MP4、WebM，单个文件最大 200 MB。类型只看文件内容，不看文件名和 Content-Type；其他格式（SVG、HTML、PDF、压缩包等）一律拒绝。视频默认需要登录才能上传（`VIDEO_UPLOADS`），因为 Cloudflare 的 CSAM 扫描工具只检测图片。
 - 拖放、选择文件、粘贴，或者贴一个链接让服务器去搬。超过 90 MB 的文件自动分片上传（R2 multipart），不会撞上 Cloudflare 的请求体上限。
-- 永久或临时链接（1 小时、12 小时、3 天），随机 id（`k3x9qa2m`）或可爱 id（`snow-sesame-19`），每个文件有分享页，可以复制成 Markdown、HTML、BBCode，多个文件可以打包成一个链接。
+- 默认30天或临时/永久链接（1 小时、12 小时、3 天、永久），随机 id（`k3x9qa2m`）或可爱 id（`snow-sesame-19`），每个文件有分享页，可以复制成 Markdown、HTML、BBCode，多个文件可以打包成一个链接。
 - 「我的文件」把上传记录和删除凭证存在浏览器里，不需要账号。网页上传时默认在浏览器里抹掉照片的位置信息（EXIF、XMP）。
 - 可选的账号功能（`FEATURE_ACCOUNTS`）：用邮件链接、GitHub、Google 或通行密钥登录；登录状态下的上传会记在账号下，「我的文件」跨设备同步，个人 API 令牌可以给命令行和 MCP 用。
 - 不保存 IP 地址。每次上传只记下上传者 IP 的 HMAC（用服务器端密钥算），够用来清除某个滥用来源的全部上传，别的什么都做不了。
@@ -93,7 +93,7 @@ npx wrangler secret put ADMIN_TOKEN
 
 可选的 secret：`UPLOAD_TOKEN` 设置后，只有带 `Authorization: Bearer <UPLOAD_TOKEN>` 的请求才能上传（适合私用实例）；`TRUSTED_TOKEN` 能过这道闸门并且不受限流（给自己和自动化用）；`CF_PURGE_TOKEN` 见上；`RESEND_API_KEY` 用来发登录邮件；`E2E_INBOX` 是你域名上一个不易猜的地址，用 Email Routing 交给 Worker，Worker 会把发到这个地址的邮件保留一小时，让自动化测试能走完邮件登录（管理员通过 `/admin/e2e-inbox` 读取）；`SENTRY_DSN` 用来上报服务器错误（见[额度和监控](#额度和监控)）。
 
-改了 `wrangler.jsonc` 后跑 `npm run types` 再部署。bucket、数据库、限流器，以及每 10 分钟删除过期文件的 Cron Trigger 都在里面声明。临时文件一到期就返回 404；想再加一道保险，可以给 bucket 加 R2 生命周期规则：`npx wrangler r2 bucket lifecycle add <bucket> expire-tmp t/ --expire-days 4`。
+改了 `wrangler.jsonc` 后跑 `npm run types` 再部署。bucket、数据库、限流器，以及每 10 分钟删除过期文件并把存储控制在5GB以内的 Cron Trigger 都在里面声明。临时文件一到期就返回 404；想再加一道保险，可以给 bucket 加 R2 生命周期规则：`npx wrangler r2 bucket lifecycle add <bucket> expire-tmp t/ --expire-days 4`。
 
 ### 限流
 
@@ -152,8 +152,9 @@ admin -H 'content-type: application/json' -d '{"source":"<hmac>","dry_run":true}
 ### HTTP API
 
 ```sh
-curl -F "file=@cat.png" https://<域名>/api/upload                    # 永久，返回链接
-curl -F "file=@cat.png" -F "expire=1h" https://<域名>/api/upload     # 临时：1h / 12h / 72h
+curl -F "file=@cat.png" https://<域名>/api/upload                    # 默认保存30天
+curl -F "file=@cat.png" -F "expire=perm" https://<域名>/api/upload  # 永久保存
+curl -F "file=@cat.png" -F "expire=1h" https://<域名>/api/upload     # 临时：1h / 12h / 72h / 30d
 curl -F "url=https://example.com/a.png" https://<域名>/api/upload    # 从链接搬运
 curl -T cat.png "https://<域名>/api/upload?expire=12h&style=cute"    # PUT 原始文件，选项放查询参数
 curl -H 'Accept: application/json' -F "file=@cat.png" https://<域名>/api/upload

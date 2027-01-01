@@ -83,6 +83,7 @@ describe("parsers", () => {
     expect(parseExpiry("perm")).toBeNull();
     expect(parseExpiry(" 1H ")).toBe("1h");
     expect(parseExpiry("3d")).toBe("72h");
+    expect(parseExpiry("30days")).toBe("30d");
     expect(parseExpiry("7d")).toBe("invalid");
   });
 

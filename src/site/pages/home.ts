@@ -46,7 +46,8 @@ ${ctx.gated ? `<p class="gate" id="gate">${t("这个网站目前只接受带令�
 <div class="expiry">
 <span class="optlabel">${t("要保存多久呢", "Keep it for")}</span>
 <div class="seg" id="expiry" role="radiogroup" aria-label="${t("保存时间", "Retention")}">
-<button type="button" data-exp="perm" class="on" role="radio" aria-checked="true">${t("永久", "Forever")}</button>
+<button type="button" data-exp="30d" class="on" role="radio" aria-checked="true">${t("30天", "30 days")}</button>
+<button type="button" data-exp="perm" role="radio" aria-checked="false">${t("永久", "Forever")}</button>
 <button type="button" data-exp="1h" role="radio" aria-checked="false">${t("1小时", "1 hour")}</button>
 <button type="button" data-exp="12h" role="radio" aria-checked="false">${t("12小时", "12 hours")}</button>
 <button type="button" data-exp="72h" role="radio" aria-checked="false">${t("3天", "3 days")}</button>
@@ -82,7 +83,7 @@ ${ctx.gated ? `<p class="gate" id="gate">${t("这个网站目前只接受带令�
 
 <section class="features">
 <div class="card feature"><div class="ic">${ICON_FLOWER(20)}</div><div class="t">${ctx.flags.accounts ? t("登不登录都行", "Account optional") : t("不用注册", "No sign-up")}</div><div class="d">${ctx.flags.account.includes("sync") ? t("打开就能传。想换设备也不丢，再登录就好。", "Just open and upload. Log in later to keep your files across devices.") : ctx.flags.accounts ? t("打开就能传。登录后，新上传的文件会记在你的账号下。", "Just open and upload. Once you log in, new uploads are recorded under your account.") : t("打开就能传。记录存在这个浏览器里，可以导出备份。", "Just open and upload. Your history stays in this browser and can be exported.")}</div></div>
-<div class="card feature"><div class="ic">${ICON_SPARKLE(20)}</div><div class="t">${t("永久或临时", "Forever or for a while")}</div><div class="d">${t("默认永久保存，也能选 1 小时到 3 天，到期自动消失。", "Kept forever by default, or pick 1 hour to 3 days and it disappears on its own.")}</div></div>
+<div class="card feature"><div class="ic">${ICON_SPARKLE(20)}</div><div class="t">${t("默认保存30天", "Kept for 30 days by default")}</div><div class="d">${t("新上传默认保存30天，也能选更短时间或永久保存，到期自动消失。", "New uploads stay for 30 days by default; choose a shorter period or keep one forever.")}</div></div>
 <div class="card feature"><div class="ic">${ICON_HEART(20)}</div><div class="t">${t("要乖乖的哦", "Be nice")}</div><div class="d">${t(`禁止违法内容，详见 <a href="/terms" data-nav>使用条款</a>。`, `No illegal content. See the <a href="/terms" data-nav>terms</a>.`)}</div></div>
 </section>
 

@@ -4,7 +4,7 @@
 
 [简体中文](README.zh-CN.md)
 
-sugi is an anonymous image and short-video host that runs entirely on Cloudflare: one Worker, one R2 bucket for the files and one D1 database for albums. No sign-up for pictures (short videos need an account by default): drop one in and get a direct link, kept forever or deleted after 1 hour, 12 hours or 3 days. It comes with a bilingual (Chinese and English) website, an HTTP API, a command-line tool and an MCP server, and a hamster that stuffs everything into its cheeks.
+sugi is an anonymous image and short-video host that runs entirely on Cloudflare: one Worker, one R2 bucket for the files and one D1 database for albums. No sign-up for pictures (short videos need an account by default): drop one in and get a direct link, kept for 30 days by default or explicitly kept forever / deleted after 1 hour, 12 hours or 3 days. It comes with a bilingual (Chinese and English) website, an HTTP API, a command-line tool and an MCP server, and a hamster that stuffs everything into its cheeks.
 
 The instance run by its authors is <https://sugi.moe>. This repository deploys your own: your name, your domain, your rules.
 
@@ -93,7 +93,7 @@ Everything that makes an instance yours is a variable in [`wrangler.jsonc`](wran
 
 Optional secrets: `UPLOAD_TOKEN` closes uploads to everyone without `Authorization: Bearer <UPLOAD_TOKEN>` (useful for a private instance); `TRUSTED_TOKEN` passes that gate and skips the rate limits (for yourself and your automation); `CF_PURGE_TOKEN` as above; `RESEND_API_KEY` for login emails; `E2E_INBOX`, one hard-to-guess address on your domain routed to the Worker with Email Routing, whose mail the Worker keeps for an hour so automated tests can complete an email login (admins read it at `/admin/e2e-inbox`); `SENTRY_DSN` to report server errors (see [Quotas and monitoring](#quotas-and-monitoring)).
 
-After changing `wrangler.jsonc`, run `npm run types` and deploy again. The bucket, the database, the rate limiter and a cron trigger that deletes expired files every 10 minutes are all declared there. Expired files already return 404 the moment they expire; as a safety net you can also add an R2 lifecycle rule: `npx wrangler r2 bucket lifecycle add <bucket> expire-tmp t/ --expire-days 4`.
+After changing `wrangler.jsonc`, run `npm run types` and deploy again. The bucket, the database, the rate limiter and a cron trigger that deletes expired files and enforces the 5 GB storage ceiling every 10 minutes are all declared there. Expired files already return 404 the moment they expire; as a safety net you can also add an R2 lifecycle rule: `npx wrangler r2 bucket lifecycle add <bucket> expire-tmp t/ --expire-days 4`.
 
 ### Rate limits
 
@@ -152,8 +152,9 @@ Before you open an instance to the public:
 ### HTTP API
 
 ```sh
-curl -F "file=@cat.png" https://<host>/api/upload                    # permanent; prints the link
-curl -F "file=@cat.png" -F "expire=1h" https://<host>/api/upload     # temporary: 1h / 12h / 72h
+curl -F "file=@cat.png" https://<host>/api/upload                    # 30 days by default; prints the link
+curl -F "file=@cat.png" -F "expire=perm" https://<host>/api/upload  # permanent; prints the link
+curl -F "file=@cat.png" -F "expire=1h" https://<host>/api/upload     # temporary: 1h / 12h / 72h / 30d
 curl -F "url=https://example.com/a.png" https://<host>/api/upload    # import from a link
 curl -T cat.png "https://<host>/api/upload?expire=12h&style=cute"    # raw PUT, options in the query
 curl -H 'Accept: application/json' -F "file=@cat.png" https://<host>/api/upload
