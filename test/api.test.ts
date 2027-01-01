@@ -310,6 +310,16 @@ describe("temporary files expire", () => {
 });
 
 describe("storage limit", () => {
+  it("keeps the oldest object when the bucket is exactly at the limit", async () => {
+    const key = `storage-at-limit-${Date.now()}`;
+    const bytes = png(100);
+    await env.BUCKET.put(key, bytes, { customMetadata: { uploaded_ms: "1" } });
+    const result = await sweepStorageLimit(env, bytes.byteLength);
+    expect(result.deleted).not.toContain(key);
+    expect(result.remaining_bytes).toBeGreaterThanOrEqual(bytes.byteLength);
+    expect(await env.BUCKET.head(key)).not.toBeNull();
+  });
+
   it("removes the oldest objects until the bucket is below the limit", async () => {
     const before = await env.BUCKET.list();
     const beforeBytes = before.objects.reduce((n, obj) => n + obj.size, 0);

@@ -287,7 +287,7 @@ export async function sweepStorageLimit(
     cursor = page.truncated ? page.cursor : undefined;
   } while (cursor);
 
-  if (total < limit) return { deleted: [], bytes: 0, remaining_bytes: total, cachePurged: true };
+  if (total <= limit) return { deleted: [], bytes: 0, remaining_bytes: total, cachePurged: true };
 
   candidates.sort((a, b) => a.uploaded - b.uploaded || a.key.localeCompare(b.key));
   const deleted: string[] = [];
