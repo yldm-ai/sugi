@@ -74,7 +74,8 @@ export interface Uploaded {
 }
 
 export async function upload(body: Uint8Array = png(), query = "", headers: Record<string, string> = {}): Promise<Uploaded> {
-  const res = await call(put(`/api/upload${query}`, body, { accept: "application/json", ...headers }));
+  const effectiveQuery = query === "" ? "?expire=perm" : query;
+  const res = await call(put(`/api/upload${effectiveQuery}`, body, { accept: "application/json", ...headers }));
   if (res.status !== 201) throw new Error(`upload failed: ${res.status} ${await res.text()}`);
   return res.json<Uploaded>();
 }

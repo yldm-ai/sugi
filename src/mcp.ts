@@ -44,7 +44,10 @@ export const MCP_MAX_BYTES = 20 * 1024 * 1024;
 
 export const MCP_VERSION = "1.0.0";
 
-const expire = z.enum(["perm", "1h", "12h", "72h", "30d"]).optional().describe("Delete the file after this long. Omit for the 30-day default; use perm to keep it forever.");
+const expire = z
+  .enum(["perm", "1h", "12h", "72h", "30d"])
+  .optional()
+  .describe("Delete the file after this long. Omit for the 30-day default; use perm to keep it forever.");
 const style = z.enum(["random", "cute"]).optional().describe('Link style: "random" (default, hard to guess) or "cute" (word-word-NN, easier to guess).');
 
 function text(value: unknown) {

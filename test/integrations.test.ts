@@ -29,6 +29,7 @@ describe("integrations", () => {
   it("the request those tools send is answered with the url they read", async () => {
     const form = new FormData();
     form.set("file", new File([png()], "shot.png", { type: "image/png" }));
+    form.set("expire", "perm");
     const res = await call(
       new Request(`${MAIN}/api/upload`, { method: "POST", body: form, headers: { accept: "application/json", "cf-connecting-ip": freshIp(), ...TRUSTED } }),
     );

@@ -23,9 +23,9 @@ describe("PUT /api/upload", () => {
     const res = await call(new Request(`${MAIN}/api/upload`, { method: "PUT", body: bytes, headers: { "cf-connecting-ip": ip, ...TRUSTED } }));
     expect(res.status).toBe(201);
     const url = (await res.text()).trim();
-    expect(url).toMatch(RANDOM_URL);
+    expect(url).toMatch(/^https:\/\/tmp\.sugi\.moe\/[a-z0-9]{8}\.png$/);
     const id = url.split("/").pop()!.split(".")[0];
-    const obj = await env.BUCKET.get(`f/${id}`);
+    const obj = await env.BUCKET.get(`t/${id}`);
     expect(new Uint8Array(await obj!.arrayBuffer())).toEqual(bytes);
     expect(obj!.httpMetadata?.contentType).toBe("image/png");
     const m = obj!.customMetadata!;
@@ -153,6 +153,7 @@ describe("POST /api/upload (multipart)", () => {
   it("answers plain text by default", async () => {
     const fd = new FormData();
     fd.append("file", new Blob([png()]), "a.png");
+    fd.append("expire", "perm");
     const res = await call(new Request(`${MAIN}/api/upload`, { method: "POST", body: fd, headers: { "cf-connecting-ip": freshIp(), ...TRUSTED } }));
     expect(res.status).toBe(201);
     expect(res.headers.get("content-type")).toMatch(/^text\/plain/);
@@ -197,7 +198,7 @@ describe("upload gate, trusted token and rate limit on /api routes", () => {
 describe("serving files", () => {
   it("serves permanent files on files.sugi.moe with hardening headers", async () => {
     const bytes = png(500);
-    const r = await upload(bytes);
+    const r = await upload(bytes, "?expire=perm");
     const res = await call(new Request(r.url));
     expect(res.status).toBe(200);
     expect(new Uint8Array(await res.arrayBuffer())).toEqual(bytes);
