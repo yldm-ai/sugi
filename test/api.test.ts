@@ -312,12 +312,12 @@ describe("temporary files expire", () => {
 describe("storage limit", () => {
   it("keeps the oldest object when the bucket is exactly at the limit", async () => {
     const key = `storage-at-limit-${Date.now()}`;
-    const bytes = png(100);
-    await env.BUCKET.put(key, bytes, { customMetadata: { uploaded_ms: "1" } });
-    const result = await sweepStorageLimit(env, bytes.byteLength);
-    expect(result.deleted).not.toContain(key);
-    expect(result.remaining_bytes).toBeGreaterThanOrEqual(bytes.byteLength);
+    await env.BUCKET.put(key, png(100), { customMetadata: { uploaded_ms: "1" } });
+    const total = (await env.BUCKET.list()).objects.reduce((n, obj) => n + obj.size, 0);
+    const result = await sweepStorageLimit(env, total);
+    expect(result).toMatchObject({ deleted: [], remaining_bytes: total });
     expect(await env.BUCKET.head(key)).not.toBeNull();
+    await env.BUCKET.delete(key);
   });
 
   it("removes the oldest objects until the bucket is below the limit", async () => {
@@ -333,6 +333,19 @@ describe("storage limit", () => {
     expect(result.remaining_bytes).toBeLessThan(beforeBytes + 150);
     expect(await env.BUCKET.head(old)).toBeNull();
     expect(await env.BUCKET.head(newer)).not.toBeNull();
+  });
+
+  it("keeps the markers of taken-down files, which are older than what it removes", async () => {
+    const taken = await upload(png(), "?expire=perm");
+    const removed = await call(new Request(`${MAIN}/api/files/${taken.id}`, { method: "DELETE", headers: ADMIN }));
+    expect(removed.status).toBe(200);
+    const victim = `storage-victim-${Date.now()}`;
+    await env.BUCKET.put(victim, png(100), { customMetadata: { uploaded_ms: String(Date.now() + 60e3) } });
+    // Nothing fits, so every file goes.
+    const result = await sweepStorageLimit(env, 1);
+    expect(result.deleted).toContain(victim);
+    expect(result.deleted).not.toContain(`f/${taken.id}`);
+    expect((await call(new Request(taken.url))).status).toBe(451);
   });
 });
 

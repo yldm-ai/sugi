@@ -93,7 +93,7 @@ Everything that makes an instance yours is a variable in [`wrangler.jsonc`](wran
 
 Optional secrets: `UPLOAD_TOKEN` closes uploads to everyone without `Authorization: Bearer <UPLOAD_TOKEN>` (useful for a private instance); `TRUSTED_TOKEN` passes that gate and skips the rate limits (for yourself and your automation); `CF_PURGE_TOKEN` as above; `RESEND_API_KEY` for login emails; `E2E_INBOX`, one hard-to-guess address on your domain routed to the Worker with Email Routing, whose mail the Worker keeps for an hour so automated tests can complete an email login (admins read it at `/admin/e2e-inbox`); `SENTRY_DSN` to report server errors (see [Quotas and monitoring](#quotas-and-monitoring)).
 
-After changing `wrangler.jsonc`, run `npm run types` and deploy again. The bucket, the database, the rate limiter and a cron trigger that deletes expired files and enforces the 5 GB storage ceiling every 10 minutes are all declared there. Expired files already return 404 the moment they expire; as a safety net you can also add an R2 lifecycle rule: `npx wrangler r2 bucket lifecycle add <bucket> expire-tmp t/ --expire-days 4`.
+After changing `wrangler.jsonc`, run `npm run types` and deploy again. The bucket, the database, the rate limiter and a cron trigger that deletes expired files and enforces the 5 GB storage ceiling every 10 minutes are all declared there. Expired files already return 404 the moment they expire; as a safety net you can also add an R2 lifecycle rule: `npx wrangler r2 bucket lifecycle add <bucket> expire-tmp t/ --expire-days 31`.
 
 ### Rate limits
 

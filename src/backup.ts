@@ -1,4 +1,4 @@
-// Backup of the bucket to a second R2 bucket (the optional BACKUP binding; off when it is absent). The cron copies permanent files a small batch at a time, so each run stays far below the Worker CPU limit, and walks the whole bucket over and over with a cursor kept in ops_state. Temporary files are not backed up: they disappear within three days anyway.
+// Backup of the bucket to a second R2 bucket (the optional BACKUP binding; off when it is absent). The cron copies permanent files a small batch at a time, so each run stays far below the Worker CPU limit, and walks the whole bucket over and over with a cursor kept in ops_state. Temporary files are not backed up: they disappear within 30 days anyway.
 //
 // The backup follows the live bucket with a delay in one direction only: a file deleted by its owner (or by the account deletion) keeps its backup copy for BACKUP_GRACE_MS, so a mistake that deletes many files can be undone, and then the copy goes too. A takedown removes the backup copy at once (moderation.ts calls dropFromBackup), so removed content never survives in the backup.
 import { retryD1 } from "./d1";

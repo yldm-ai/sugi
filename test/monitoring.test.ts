@@ -5,6 +5,7 @@ import { EmailQuotaError } from "../src/auth/email";
 import { HttpError } from "../src/http";
 import worker from "../src/index";
 import { REPEAT_AFTER_MS, reportError, routeTemplate, scrub } from "../src/monitoring";
+import { LAST_UPDATED } from "../src/site/pages/privacy";
 import { call, d1Error, failingDb, MAIN, png, put, testCtx } from "./helpers";
 
 const DSN = "https://publickey@sentry.example.test/42";
@@ -290,7 +291,7 @@ describe("error monitoring", () => {
       const on = await page(`/privacy?lang=${lang}`, ON);
       expect(on).toContain(sentence);
       expect(on).toContain(abroad);
-      expect(on).toContain("2026-12-24");
+      expect(on).toContain(LAST_UPDATED);
       expect(await page(`/privacy?lang=${lang}`, {})).not.toContain("Sentry");
     }
     for (const path of ["/", "/privacy"]) expect(await page(path, ON)).not.toContain(DSN);
