@@ -237,6 +237,12 @@ burst_upload() {
 }
 trusted_codes="$(burst_upload "$trusted_token" trusted)"
 check "trusted burst of $burst: non-201 responses" "$(echo $trusted_codes | tr ' ' '\n' | grep -vc '^201$' || true)" 0
+# Say what the others got, or a single failure among hundreds cannot be explained afterwards. Code 000: curl got no answer.
+i=0
+for code in $trusted_codes; do
+  i=$((i + 1))
+  if [ "$code" != 201 ]; then printf '     upload #%s: %s %s\n' "$i" "$code" "$(head -c 200 "$work/burst-trusted-$i.out" 2>/dev/null | tr '\r\n' '  ')"; fi
+done
 # One full WAF window (10 s) between the bursts, so the untrusted burst starts from a clean edge counter; the WAF's counting is approximate right after the trusted burst.
 sleep 10
 untrusted_codes="$(burst_upload "$upload_token" untrusted)"
